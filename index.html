@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Levosimendan (Simdax) 臨床決策與給藥輔助系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F6F6F4;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EFEEEB;
+      --border-line: #E4E4DF;
+      --text-main: #232524;
+      --text-muted: #5C605E;
+      --forest-primary: #2C4A42;
+      --forest-hover: #203731;
+      --forest-soft: #EBF1EF;
+      --forest-border: #C4D4CF;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+      /* 預留手機底部導覽列與系統懸浮按鈕安全避讓高度 (36px+) */
+      padding-bottom: calc(6.75rem + env(safe-area-inset-bottom));
+    }
+
+    @media (min-width: 768px) {
+      body {
+        padding-bottom: 2.5rem;
+      }
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .surface-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-line);
+      border-radius: 16px;
+      box-shadow: 0 1px 3px rgba(35, 37, 36, 0.03);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .surface-subtle {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+      border-radius: 12px;
+    }
+
+    .clinical-input {
+      background-color: #FAF9F7;
+      border: 1px solid #D6D6CF;
+      border-radius: 10px;
+      color: var(--text-main);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .clinical-input:focus {
+      outline: none;
+      background-color: #FFFFFF;
+      border-color: var(--forest-primary);
+      box-shadow: 0 0 0 3px rgba(44, 74, 66, 0.12);
+    }
+
+    .nav-active-desktop {
+      background-color: var(--forest-primary);
+      color: #FFFFFF;
+    }
+
+    .nav-active-mobile {
+      color: var(--forest-primary);
+      background-color: var(--forest-soft);
+    }
+
+    .chevron-rot {
+      transition: transform 0.22s ease;
+    }
+
+    .is-collapsed .chevron-rot {
+      transform: rotate(-90deg);
+    }
+
+    /* 手繪軌道與階梯卡片動畫 */
+    @keyframes stageShiftPulse {
+      0% { transform: translateY(0); }
+      32% { transform: translateY(-6px); }
+      68% { transform: translateY(3px); }
+      100% { transform: translateY(0); }
+    }
+
+    .animate-stage-shift {
+      animation: stageShiftPulse 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes trackFlowDown {
+      0% { top: 4%; opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { top: 88%; opacity: 0; }
+    }
+
+    .track-flow-dot {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 16px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(44, 74, 66, 0.15) 0%, #2C4A42 100%);
+      animation: trackFlowDown 2s infinite ease-in-out;
+    }
+
+    .stage-card {
+      transition: background-color 0.3s ease, border-color 0.3s ease, opacity 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .stage-active {
+      background-color: #F2F7F5;
+      border: 2px solid #2C4A42;
+      opacity: 1;
+      box-shadow: 0 6px 18px rgba(44, 74, 66, 0.08);
+    }
+
+    .stage-passed {
+      background-color: #FFFFFF;
+      border: 1.5px solid #9EB6AF;
+      opacity: 0.94;
+    }
+
+    .stage-dormant {
+      background-color: #F3F3F0;
+      border: 1px dashed #CBCBC4;
+      opacity: 0.72;
+    }
+
+    .stage-dormant:hover {
+      opacity: 0.92;
+    }
+
+    .stage-paused {
+      background-color: #FDF5F4;
+      border: 2px solid #B91C1C;
+      opacity: 1;
+    }
+
+    /* 模組 05：高度自適應翻轉卡片（Flip Card，防長文裁切） */
+    .flip-card {
+      perspective: 1000px;
+      cursor: pointer;
+    }
+
+    .flip-card-inner {
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, border-color 0.25s ease;
+      transform-style: preserve-3d;
+    }
+
+    .flip-card.is-flipped .flip-card-inner {
+      animation: cardFlipPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes cardFlipPop {
+      0% { transform: rotateY(0deg) scale(1); }
+      45% { transform: rotateY(90deg) scale(0.98); }
+      100% { transform: rotateY(0deg) scale(1); }
+    }
+
+    @keyframes modalSlideUp {
+      from { opacity: 0; transform: translateY(18px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal-anim {
+      animation: modalSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* 專屬 @media print A4 雜誌印刷品級排版 */
+    @media print {
+      body {
+        background: #FFFFFF !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        color: #111827 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #printMagazineSheet {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      @page {
+        size: A4 portrait;
+        margin: 12mm;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- ==================== 頂部主標頭（已移除職類篩選列，重設與全部收合並排，醫令關鍵字清晰並列） ==================== -->
+  <header class="no-print sticky top-0 z-40 bg-[#FAF9F7]/95 backdrop-blur-md border-b border-[#E4E4DF]">
+    <div class="max-w-6xl mx-auto px-4 py-3 sm:px-6 space-y-2.5">
+      <div class="flex items-start gap-3">
+        <!-- 扁平向量心電圖圖示 -->
+        <div class="w-10 h-10 rounded-xl bg-[#EBF1EF] border border-[#C4D4CF] text-[#2C4A42] flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l2.5-6 4 12 2.5-6H21" />
+          </svg>
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-[#232524] leading-snug">
+            Levosimendan (Simdax) 臨床決策與給藥輔助系統
+          </h1>
+          <div class="mt-1 text-xs text-[#5C605E] space-y-0.5">
+            <div>衛署藥輸字第 <span class="font-mono-num font-semibold text-[#232524]">025395</span> 號 ｜ <span class="font-mono-num">12.5mg/5mL/vial</span></div>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>醫令關鍵字：<span class="font-mono-num font-bold text-[#2C4A42]">LEVOS / SIMD</span></span>
+              <span class="text-[#C8C8C2]">｜</span>
+              <span>自費 <span class="font-mono-num font-semibold text-[#232524]">56,000</span> 元/vial</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第二排並排兩顆等寬膠囊按鈕：重設全部資料 + 全部收合/全部展開 -->
+      <div class="grid grid-cols-2 sm:flex sm:justify-end gap-2 pt-0.5">
+        <button type="button" id="resetAllBtn" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] active:bg-[#E4E4DF] text-xs font-bold text-[#232524] transition">
+          <svg class="w-3.5 h-3.5 text-[#2C4A42] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>重設全部資料</span>
+        </button>
+
+        <button type="button" id="toggleAllCardsBtn" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] active:bg-[#E4E4DF] text-xs font-bold text-[#5C605E] transition">
+          <svg class="w-3.5 h-3.5 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <span id="toggleAllLabel">全部收合</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 響應式主容器（桌機左側固定導覽欄 + 右側主內容） ==================== -->
+  <div class="no-print max-w-6xl mx-auto px-4 pt-4 sm:px-6 md:flex md:items-start md:gap-6">
+
+    <!-- 桌機版左側單一垂直導覽欄（>=768px 顯示，手機版隱藏） -->
+    <aside class="hidden md:block w-[220px] shrink-0 sticky top-32 space-y-3">
+      <nav class="surface-card p-2 space-y-1" aria-label="臨床模組導覽">
+        <div class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#5C605E]">臨床決策模組</div>
+        <button type="button" data-jump="sec-mod1" class="desktop-nav-btn nav-active-desktop w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>1. 決策樹與起始策略</span>
+        </button>
+        <button type="button" data-jump="sec-mod2" class="desktop-nav-btn w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold text-[#5C605E] hover:bg-[#EFEEEB] flex items-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/></svg>
+          <span>2. 血壓與腎肝風險</span>
+        </button>
+        <button type="button" data-jump="sec-mod3" class="desktop-nav-btn w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold text-[#5C605E] hover:bg-[#EFEEEB] flex items-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+          <span>3. 階梯滴定計算機</span>
+        </button>
+        <button type="button" data-jump="sec-mod4" class="desktop-nav-btn w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold text-[#5C605E] hover:bg-[#EFEEEB] flex items-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          <span>4. 監測與管路相容性</span>
+        </button>
+        <button type="button" data-jump="sec-mod5" class="desktop-nav-btn w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold text-[#5C605E] hover:bg-[#EFEEEB] flex items-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          <span>5. 實證翻轉卡與副作用</span>
+        </button>
+        <div class="border-t border-[#E4E4DF] my-1"></div>
+        <button type="button" data-jump="sec-export" class="desktop-nav-btn w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold text-[#2C4A42] hover:bg-[#EBF1EF] flex items-center gap-2.5 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"/></svg>
+          <span>病歷複製與雜誌卡匯出</span>
+        </button>
+      </nav>
+
+      <!-- 左側即時計算流速速覽小卡 -->
+      <div class="surface-card p-3.5 space-y-1.5 text-xs">
+        <div class="text-[11px] font-bold text-[#5C605E]">當前滴定流速速覽</div>
+        <div class="font-mono-num text-lg font-bold text-[#2C4A42]" id="sidebarRatePreview">1st: -- ➔ Up to: --</div>
+        <div class="text-[11px] text-[#5C605E]" id="sidebarWeightPreview">計算基準：尚未設定體重</div>
+      </div>
+    </aside>
+
+    <!-- 右側主內容流動區 -->
+    <main class="flex-1 min-w-0 space-y-4">
+
+      <!-- ==================== 頂部可收合「病人基本資料與檢驗值」主抽屜 ==================== -->
+      <section class="surface-card overflow-hidden" id="patientMasterCard">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left bg-[#FAF9F7] hover:bg-[#EFEEEB]/70 transition" data-body="patientMasterBody">
+          <div class="flex items-center gap-2 min-w-0">
+            <svg class="w-4 h-4 text-[#2C4A42] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            <span class="text-sm font-bold text-[#232524] shrink-0">病人基本資料與檢驗值</span>
+            <span id="topPatientSummaryPill" class="truncate text-xs font-mono-num px-2.5 py-0.5 rounded-full bg-white border border-[#E4E4DF] text-[#5C605E]">
+              空白初始狀態
+            </span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="patientMasterBody" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-4">
+
+          <!-- 方案二：精簡收合／展開式「本機 HIS 智慧解析」條 -->
+          <div class="surface-subtle overflow-hidden" id="hisCompactDrawer">
+            <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <button type="button" id="toggleHisBarBtn" class="flex items-center gap-2 min-w-0 text-left flex-1">
+                <svg id="hisBarChevron" class="w-4 h-4 text-[#2C4A42] shrink-0 transition-transform -rotate-90" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+                <span class="text-xs font-bold text-[#232524] whitespace-nowrap shrink-0">本機 HIS 智慧解析</span>
+                <span class="font-mono-num text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EBF1EF] border border-[#C4D4CF] text-[#2C4A42] whitespace-nowrap shrink-0">
+                  純本機 Regex・不連網
+                </span>
+                <span id="hisParsedTag" class="hidden truncate font-mono-num text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2C4A42] text-white">
+                  已解析
+                </span>
+              </button>
+
+              <button type="button" id="loadSampleCaseBtn" class="px-2.5 py-1.5 rounded-lg bg-white border border-[#C4D4CF] hover:bg-[#EBF1EF] text-[11px] font-bold text-[#2C4A42] whitespace-nowrap shrink-0 transition">
+                代入測試病例
+              </button>
+            </div>
+
+            <!-- 點擊上方 bar 展開後的輸入框與雙鈕 -->
+            <div id="hisExpandBody" class="hidden px-3.5 pb-3.5 pt-2.5 border-t border-[#E4E4DF] space-y-2.5">
+              <textarea id="hisRawTextarea" rows="3" placeholder="請直接貼上 HIS 檢驗與生命徵象文字（例如：71y, male, 165cm / 67.9kg, Creatinine 1.16 mg/dL, K 3.0 mmol/L, BP 115/80 mmHg...）"
+                class="clinical-input w-full p-2.5 text-xs font-mono-num leading-relaxed"></textarea>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" id="runHisParseBtn" class="py-2 px-3 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white text-xs font-bold transition">
+                  解析填入
+                </button>
+                <button type="button" id="clearHisTextareaBtn" class="py-2 px-3 rounded-xl border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] text-[#232524] text-xs font-bold transition">
+                  清空貼上框
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 體位與基本資料列 -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label for="inSex" class="block font-semibold text-[#5C605E] mb-1">性別 (Sex)</label>
+              <select id="inSex" class="clinical-input w-full px-3 py-2 text-xs font-semibold">
+                <option value="">請選擇</option>
+                <option value="male">male (男性)</option>
+                <option value="female">female (女性)</option>
+              </select>
+            </div>
+            <div>
+              <label for="inAge" class="block font-semibold text-[#5C605E] mb-1">年齡 (y/o)</label>
+              <input id="inAge" type="number" min="18" max="120" placeholder="71" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="inHeight" class="block font-semibold text-[#5C605E] mb-1">身高 (cm)</label>
+              <input id="inHeight" type="number" min="100" max="230" step="0.5" placeholder="165" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="inWeight" class="block font-semibold text-[#5C605E] mb-1">實際體重 (kg)</label>
+              <input id="inWeight" type="number" min="25" max="250" step="0.1" placeholder="67.9" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <!-- IBW / ABW 與計算體重基準切換 -->
+          <div class="surface-subtle px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-3 font-mono-num">
+              <span class="font-sans font-semibold text-[#5C605E]">體重指標：</span>
+              <span>IBW: <strong id="valIbw" class="text-[#232524]">--</strong> kg</span>
+              <span>ABW: <strong id="valAbw" class="text-[#232524]">--</strong> kg</span>
+              <span id="obesityHintTag" class="hidden font-sans text-[11px] px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                實際體重 &gt; 1.2×IBW，可考慮改用 ABW
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="weightBasisSelect" class="font-semibold text-[#5C605E] shrink-0">計算基準：</label>
+              <select id="weightBasisSelect" class="clinical-input px-2.5 py-1 text-xs font-semibold">
+                <option value="actual">實際體重 (Actual BW)</option>
+                <option value="ibw">理想體重 (IBW)</option>
+                <option value="abw">調整體重 (ABW)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 血壓、腎功能與電解質列 -->
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+            <div>
+              <label for="inSbp" class="block font-semibold text-[#5C605E] mb-1">收縮壓 SBP (mmHg)</label>
+              <input id="inSbp" type="number" min="40" max="250" placeholder="115" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="inDbp" class="block font-semibold text-[#5C605E] mb-1">舒張壓 DBP (mmHg)</label>
+              <input id="inDbp" type="number" min="20" max="160" placeholder="80" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="inScr" class="block font-semibold text-[#5C605E] mb-1">Creatinine (mg/dL)</label>
+              <input id="inScr" type="number" min="0.1" max="25" step="0.01" placeholder="1.16" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="inCrcl" class="font-semibold text-[#5C605E]">CrCl (ml/min)</label>
+                <span id="crclSourceTag" class="text-[10px] text-[#2C4A42] font-semibold">CG 自動</span>
+              </div>
+              <input id="inCrcl" type="number" min="1" max="200" step="0.1" placeholder="自動/手填" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label for="inPotassium" class="block font-semibold text-[#5C605E] mb-1">血清鉀 K+ (mmol/L)</label>
+              <input id="inPotassium" type="number" min="1.5" max="8.0" step="0.1" placeholder="3.0" class="clinical-input font-mono-num w-full px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <!-- Heart echo、LVEF 與 TPR -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
+            <div class="sm:col-span-5">
+              <label for="inEcho" class="block font-semibold text-[#5C605E] mb-1">Heart echo</label>
+              <input id="inEcho" type="text" placeholder="例如：Global hypokinesia, moderate MR" class="clinical-input w-full px-3 py-2 text-xs" />
+            </div>
+            <div class="sm:col-span-3">
+              <label for="inLvef" class="block font-semibold text-[#5C605E] mb-1">LVEF (%)</label>
+              <input id="inLvef" type="text" placeholder="例如：28%" class="clinical-input font-mono-num w-full px-3 py-2 text-xs" />
+            </div>
+            <div class="sm:col-span-4">
+              <div class="flex items-center justify-between mb-1">
+                <label for="inTpr" class="font-semibold text-[#5C605E]">TPR (BT / PR / RR)</label>
+                <span id="spo2Badge" class="hidden font-mono-num text-[10px] px-1.5 py-0.2 rounded bg-[#EBF1EF] text-[#2C4A42]">SpO2 100%</span>
+              </div>
+              <input id="inTpr" type="text" placeholder="例如：36.3 / 91 / 19" class="clinical-input font-mono-num w-full px-3 py-2 text-xs" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 即時臨床紅線警示條 -->
+        <div id="globalRedlineBanner" class="hidden border-t border-[#E4E4DF] px-4 py-3 sm:px-5 space-y-1.5 bg-[#FDF5F4]"></div>
+      </section>
+
+      <!-- ==================== 模組一：臨床情境快速決策樹（可收合） ==================== -->
+      <section class="surface-card overflow-hidden" id="sec-mod1">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left hover:bg-[#FAF9F7] transition" data-body="body-mod1">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#EBF1EF] text-[#2C4A42] shrink-0">01</span>
+            <span class="text-sm font-bold text-[#232524]">臨床情境快速決策樹與起始策略</span>
+            <span id="pill-mod1" class="truncate text-xs text-[#5C605E] hidden sm:inline">急性失代償心衰竭 (ADHF)｜預設不給 Loading dose</span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="body-mod1" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-4">
+          <div class="surface-subtle p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span class="font-bold text-[#232524]">院內處方開立：</span>
+              關鍵字 <span class="font-mono-num font-bold px-1.5 py-0.5 rounded bg-white border border-[#D6D6CF]">LEVOS</span> 或
+              <span class="font-mono-num font-bold px-1.5 py-0.5 rounded bg-white border border-[#D6D6CF]">SIMD</span>
+              ➔ Levosimendan (Simdax) <span class="font-mono-num font-semibold">12.5mg/5ml/vial</span>
+            </div>
+            <div class="font-semibold text-[#2C4A42]">
+              開立後需檢送「零庫存申請單」
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="decisionScenarioGrid">
+            <button type="button" data-sc="adhf" class="sc-choice text-left p-3.5 rounded-xl border-2 border-[#2C4A42] bg-[#EBF1EF]/60 transition">
+              <div class="text-xs font-bold text-[#232524]">A. 急性失代償性慢性心衰竭 (ADHF)</div>
+              <div class="text-[11px] text-[#5C605E] mt-1">傳統治療無效且適用強心劑之短期治療（台灣仿單核准適應症）</div>
+            </button>
+            <button type="button" data-sc="bb" class="sc-choice text-left p-3.5 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] transition">
+              <div class="text-xs font-bold text-[#232524]">B. 長期使用 β-blocker 併低心輸出</div>
+              <div class="text-[11px] text-[#5C605E] mt-1">鈣離子增敏作用不依賴 β-受體，療效不受 β-blocker 拮抗減弱</div>
+            </button>
+            <button type="button" data-sc="surg" class="sc-choice text-left p-3.5 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] transition">
+              <div class="text-xs font-bold text-[#232524]">C. 心臟手術後低心輸出 / 預防 (Off-label)</div>
+              <div class="text-[11px] text-[#5C605E] mt-1">LICORN / LEVO-CTS / CHEETAH 未降死亡或透析，但減少其他強心藥需求</div>
+            </button>
+            <button type="button" data-sc="shock" class="sc-choice text-left p-3.5 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] transition">
+              <div class="text-xs font-bold text-[#232524]">D. 心因性休克 / VA-ECMO / 敗血性休克</div>
+              <div class="text-[11px] text-[#5C605E] mt-1">LEVOECMO (JAMA 2026) 未縮短脫離；LeoPARDS 敗血性休克不建議使用</div>
+            </button>
+          </div>
+
+          <div id="scDetailContent" class="surface-subtle p-4 text-xs space-y-2 leading-relaxed"></div>
+
+          <div class="p-3.5 rounded-xl border border-amber-300/80 bg-amber-50/80 text-xs space-y-1">
+            <div class="font-bold text-amber-950">Loading Dose（起始負荷劑量）決策原則：</div>
+            <p class="text-amber-900 leading-relaxed">
+              為避免嚴重低血壓，<strong>預設不給予 Loading dose（尤其 SBP &lt; 90 mmHg 時）</strong>。僅於血壓穩定、無低血容積且無併用其他血管擴張劑時，仿單／試驗參考範圍為 <span class="font-mono-num font-semibold">6–12 mcg/kg</span>（輸注 10 分鐘，LIDO 試驗曾用 <span class="font-mono-num">24 mcg/kg</span>）。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 模組二：血行動力學、低血壓與腎肝功能風險評估（可收合） ==================== -->
+      <section class="surface-card overflow-hidden" id="sec-mod2">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left hover:bg-[#FAF9F7] transition" data-body="body-mod2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#EBF1EF] text-[#2C4A42] shrink-0">02</span>
+            <span class="text-sm font-bold text-[#232524]">血行動力學、低血壓與腎肝功能風險評估</span>
+            <span class="truncate text-xs text-[#5C605E] hidden sm:inline">活性代謝物 OR-1896 半衰期 75–80 hr｜作用持續 7–9 天</span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="body-mod2" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <span class="font-bold text-[#232524]">即時風險分級檢核（連動頂部病人參數）：</span>
+            <div class="flex items-center gap-2">
+              <label for="inHepatic" class="text-[#5C605E] font-semibold">肝功能狀態：</label>
+              <select id="inHepatic" class="clinical-input px-2.5 py-1 text-xs font-semibold">
+                <option value="normal">正常</option>
+                <option value="mild_mod">輕度至中度肝功能不全</option>
+                <option value="severe">重度肝功能不全（仿單禁忌）</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="riskDynamicGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+          <div class="surface-subtle p-3.5 text-[#5C605E] leading-relaxed">
+            <strong class="text-[#232524]">禁忌症與活性代謝物動力學提醒：</strong>
+            仿單禁忌包含 <span class="font-mono-num">SBP &lt; 100 mmHg</span> 或 <span class="font-mono-num">DBP &lt; 60 mmHg</span>、明顯心跳過快、影響心室充填或外流之機械性阻塞、Torsades de Pointes 病史、<span class="font-mono-num">CrCl &lt; 30 mL/min</span> 及嚴重肝功能不全。活性代謝物（<span class="font-mono-num">OR-1855 / OR-1896</span>）於<strong>停藥約 48 小時達血中高峰</strong>，半衰期約 <span class="font-mono-num">75–80</span> 小時，血行動力學作用持續 <span class="font-mono-num">7–9</span> 天。
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 模組三：手繪軌道與「方案一」大面積彈跳視窗階梯滴定計算機 ==================== -->
+      <section class="surface-card overflow-hidden" id="sec-mod3">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left hover:bg-[#FAF9F7] transition" data-body="body-mod3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#EBF1EF] text-[#2C4A42] shrink-0">03</span>
+            <span class="text-sm font-bold text-[#232524]">每小時逐步滴定流速計算機</span>
+            <span id="pill-mod3" class="truncate text-xs font-mono-num font-bold text-[#2C4A42]">
+              1st hr: -- ➔ Up to: -- mL/hr
+            </span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="body-mod3" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+            <div class="md:col-span-8 space-y-1.5">
+              <div class="font-bold text-[#232524]">稀釋泡製濃度（僅限 D5W，室溫保存 24 小時，注意避光）：</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button type="button" data-conc="50" class="conc-btn p-3 rounded-xl border-2 border-[#2C4A42] bg-[#EBF1EF]/60 text-left transition">
+                  <div class="font-mono-num font-bold text-[#232524]">0.05 mg/mL (50 mcg/mL) — 預設</div>
+                  <div class="text-[11px] text-[#5C605E] mt-0.5">12.5mg/5ml + D5W 至 250ml（先抽 5ml D5W 再加入）</div>
+                </button>
+                <button type="button" data-conc="25" class="conc-btn p-3 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] text-left transition">
+                  <div class="font-mono-num font-bold text-[#232524]">0.025 mg/mL (25 mcg/mL)</div>
+                  <div class="text-[11px] text-[#5C605E] mt-0.5">12.5mg/5ml + 500ml D5W 混合均勻</div>
+                </button>
+              </div>
+            </div>
+
+            <div class="md:col-span-4 flex flex-col justify-between gap-2">
+              <div class="font-bold text-[#232524]">特殊減半與流程重設：</div>
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-[#D6D6CF] bg-[#FAF9F7] cursor-pointer">
+                <input id="esrdHalfCheck" type="checkbox" class="accent-[#2C4A42] w-4 h-4" />
+                <div>
+                  <div class="font-bold text-[#232524]">ESRD 減半劑量</div>
+                  <div class="text-[10px] text-[#5C605E]">劑量折半後四捨五入</div>
+                </div>
+              </label>
+              <button type="button" id="resetStageBtn" class="px-3 py-1.5 rounded-xl border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] text-[11px] font-semibold text-[#5C605E] transition">
+                重設階梯至第 1 小時
+              </button>
+            </div>
+          </div>
+
+          <!-- 手繪軌道三階梯：左側圓點節點＋虛線軌道＋流動光點 -->
+          <div class="space-y-3.5 pt-1">
+            <!-- 階段 0：初始流速 -->
+            <div class="relative flex items-stretch gap-3 sm:gap-4">
+              <div class="flex flex-col items-center w-6 shrink-0 pt-5">
+                <div id="node-0" class="w-5 h-5 rounded-full border-2 border-[#2C4A42] bg-[#2C4A42] flex items-center justify-center z-10">
+                  <span class="w-2 h-2 rounded-full bg-white"></span>
+                </div>
+                <div class="relative w-0.5 flex-1 my-1 border-l-2 border-dashed border-[#A6BBB4] min-h-[68px]">
+                  <div id="flow-0" class="track-flow-dot"></div>
+                </div>
+              </div>
+
+              <div id="card-stage-0" class="stage-card stage-active flex-1 rounded-2xl p-4 sm:p-5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm sm:text-base font-bold text-[#232524]">初始流速（第 1 小時 / 1st hr）</span>
+                      <span id="badge-conc-0" class="font-mono-num text-[11px] px-2 py-0.5 rounded bg-white border border-[#C4D4CF] text-[#2C4A42] font-semibold">0.05 mg/mL</span>
+                      <span id="badge-state-0" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2C4A42] text-white">全亮啟動中</span>
+                    </div>
+                    <div id="sub-dose-0" class="font-mono-num text-xs text-[#5C605E] mt-1">
+                      0.05 mcg/kg/min（3 mcg/kg/hr）｜預設不給 Loading dose
+                    </div>
+                  </div>
+
+                  <button type="button" data-eval-stage="0" class="open-modal-btn px-4 py-2 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white text-xs font-bold shadow-sm transition shrink-0">
+                    評估
+                  </button>
+                </div>
+
+                <div class="flex items-baseline justify-between flex-wrap gap-2 pt-0.5">
+                  <div class="flex items-baseline gap-2">
+                    <span id="rate-val-0" class="font-mono-num text-4xl sm:text-5xl font-bold tracking-tight text-[#232524]">--</span>
+                    <span class="text-sm font-bold text-[#5C605E]">mL/hr</span>
+                    <span id="rate-raw-0" class="font-mono-num text-xs text-[#5C605E]">(請先輸入體重)</span>
+                  </div>
+                  <div id="note-stage-0" class="text-xs font-semibold text-[#2C4A42]">點擊「評估」檢核第 1 小時耐受度</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 階段 1：接續流速 -->
+            <div class="relative flex items-stretch gap-3 sm:gap-4">
+              <div class="flex flex-col items-center w-6 shrink-0 pt-5">
+                <div id="node-1" class="w-5 h-5 rounded-full border-2 border-[#B5B9B7] bg-[#F3F3F0] flex items-center justify-center z-10">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#8E9390]"></span>
+                </div>
+                <div class="relative w-0.5 flex-1 my-1 border-l-2 border-dashed border-[#D6D6CF] min-h-[68px]">
+                  <div id="flow-1" class="track-flow-dot hidden"></div>
+                </div>
+              </div>
+
+              <div id="card-stage-1" class="stage-card stage-dormant flex-1 rounded-2xl p-4 sm:p-5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm sm:text-base font-bold text-[#232524]">接續流速（標準維持階梯）</span>
+                      <span id="badge-conc-1" class="font-mono-num text-[11px] px-2 py-0.5 rounded bg-white border border-[#D6D6CF] text-[#5C605E] font-semibold">0.05 mg/mL</span>
+                      <span id="badge-state-1" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/5 text-[#5C605E]">尚未啟動（暗流預覽）</span>
+                    </div>
+                    <div id="sub-dose-1" class="font-mono-num text-xs text-[#5C605E] mt-1">
+                      0.10 mcg/kg/min（6 mcg/kg/hr）｜無低血壓、AF、頭痛時每小時調升
+                    </div>
+                  </div>
+
+                  <button type="button" data-eval-stage="1" class="open-modal-btn px-4 py-2 rounded-xl border border-[#D6D6CF] bg-white hover:border-[#2C4A42] text-xs font-bold text-[#232524] transition shrink-0">
+                    評估
+                  </button>
+                </div>
+
+                <div class="flex items-baseline justify-between flex-wrap gap-2 pt-0.5">
+                  <div class="flex items-baseline gap-2">
+                    <span id="rate-val-1" class="font-mono-num text-4xl sm:text-5xl font-bold tracking-tight text-[#232524]">--</span>
+                    <span class="text-sm font-bold text-[#5C605E]">mL/hr</span>
+                    <span id="rate-raw-1" class="font-mono-num text-xs text-[#5C605E]">(請先輸入體重)</span>
+                  </div>
+                  <div id="note-stage-1" class="text-xs text-[#5C605E]">上一階段耐受後進入此階梯</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 階段 2：最大流速 -->
+            <div class="relative flex items-stretch gap-3 sm:gap-4">
+              <div class="flex flex-col items-center w-6 shrink-0 pt-5">
+                <div id="node-2" class="w-5 h-5 rounded-full border-2 border-[#B5B9B7] bg-[#F3F3F0] flex items-center justify-center z-10">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#8E9390]"></span>
+                </div>
+              </div>
+
+              <div id="card-stage-2" class="stage-card stage-dormant flex-1 rounded-2xl p-4 sm:p-5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm sm:text-base font-bold text-[#232524]">最大流速（頂算上限劑量）</span>
+                      <span id="badge-conc-2" class="font-mono-num text-[11px] px-2 py-0.5 rounded bg-white border border-[#D6D6CF] text-[#5C605E] font-semibold">0.05 mg/mL</span>
+                      <span id="badge-state-2" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/5 text-[#5C605E]">尚未啟動（暗流預覽）</span>
+                    </div>
+                    <div id="sub-dose-2" class="font-mono-num text-xs text-[#5C605E] mt-1">
+                      0.20 mcg/kg/min（12 mcg/kg/hr）｜連續輸注 24 小時上限
+                    </div>
+                  </div>
+
+                  <button type="button" data-eval-stage="2" class="open-modal-btn px-4 py-2 rounded-xl border border-[#D6D6CF] bg-white hover:border-[#2C4A42] text-xs font-bold text-[#232524] transition shrink-0">
+                    評估
+                  </button>
+                </div>
+
+                <div class="flex items-baseline justify-between flex-wrap gap-2 pt-0.5">
+                  <div class="flex items-baseline gap-2">
+                    <span id="rate-val-2" class="font-mono-num text-4xl sm:text-5xl font-bold tracking-tight text-[#232524]">--</span>
+                    <span class="text-sm font-bold text-[#5C605E]">mL/hr</span>
+                    <span id="rate-raw-2" class="font-mono-num text-xs text-[#5C605E]">(請先輸入體重)</span>
+                  </div>
+                  <div id="note-stage-2" class="text-xs text-[#5C605E]">達建議上限後僅維持或降階</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="titrationFeedbackBox" class="surface-subtle p-3.5 text-xs text-[#232524] leading-relaxed">
+            <strong>滴定指引：</strong>第 1 小時以初始流速啟動；若無低血壓、心房顫動（AF）或頭痛，每小時可依耐受度逐步調升。若發生低血壓，可暫停降壓藥物或暫停／調降 Levosimendan 劑量。
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 模組四：給藥前 / 中 / 後監測與管路相容性提醒（可收合） ==================== -->
+      <section class="surface-card overflow-hidden" id="sec-mod4">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left hover:bg-[#FAF9F7] transition" data-body="body-mod4">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#EBF1EF] text-[#2C4A42] shrink-0">04</span>
+            <span class="text-sm font-bold text-[#232524]">給藥前 / 中 / 後監測與管路相容性提醒</span>
+            <span class="truncate text-xs text-[#5C605E] hidden sm:inline">僅限 D5W｜室溫 24 hr 避光｜停藥後監測 3–5 天</span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="body-mod4" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-4 text-xs">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="surface-subtle p-3.5 space-y-1.5">
+              <div class="font-bold text-[#2C4A42]">仿單明列可同靜脈管線給藥品項（Y-site 相容）</div>
+              <ul class="space-y-1 text-[#232524]">
+                <li class="flex justify-between py-0.5 border-b border-[#E4E4DF]">
+                  <span>• Furosemide</span><span class="font-mono-num font-semibold">10 mg/mL</span>
+                </li>
+                <li class="flex justify-between py-0.5 border-b border-[#E4E4DF]">
+                  <span>• Digoxin</span><span class="font-mono-num font-semibold">0.25 mg/mL</span>
+                </li>
+                <li class="flex justify-between py-0.5">
+                  <span>• Glyceryl trinitrate (NTG)</span><span class="font-mono-num font-semibold">0.1 mg/mL（嚴防協同低血壓）</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="surface-subtle p-3.5 space-y-1.5">
+              <div class="font-bold text-[#232524]">稀釋液限制、保存與交互作用</div>
+              <ul class="space-y-1 text-[#5C605E] leading-relaxed">
+                <li>• <strong>稀釋液唯一指定：</strong>僅限使用 <span class="font-mono-num font-semibold text-[#232524]">5% 葡萄糖注射液 (D5W)</span>，不得與其他未核准藥品混用。</li>
+                <li>• <strong>保存與外觀：</strong>濃縮液亮黃至橘色屬正常現象；稀釋後室溫保存 <span class="font-mono-num font-semibold text-[#232524]">24 小時</span>內使用並注意避光。</li>
+                <li>• <strong>併用提醒：</strong>併用血管擴張劑或強心劑須嚴防低血壓；與 β-blocker 併用不減弱效用。</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl border border-[#E4E4DF] space-y-2">
+              <div class="font-bold text-[#232524] border-b border-[#E4E4DF] pb-1">1. 給藥前基線檢核</div>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>確認 BP / HR / 12 導程 ECG 基線與管路通暢</span>
+              </label>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>矯正低血容積；確認血清鉀 <span class="font-mono-num font-semibold">K+ ≥ 4.0 mmol/L</span></span>
+              </label>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>確認肝腎功能並檢送「零庫存申請單」</span>
+              </label>
+            </div>
+
+            <div class="p-3.5 rounded-xl border border-[#E4E4DF] space-y-2">
+              <div class="font-bold text-[#232524] border-b border-[#E4E4DF] pb-1">2. 連續輸注 24 小時中</div>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>調升速率後 30–60 分鐘內密切追蹤 BP、HR 與連續 ECG</span>
+              </label>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>追蹤尿量、血清鉀（維持 ≥ 4.0）與血紅素/血容積比</span>
+              </label>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>衛教病人留意頭痛、頭暈與預防跌倒</span>
+              </label>
+            </div>
+
+            <div class="p-3.5 rounded-xl border border-[#E4E4DF] space-y-2">
+              <div class="font-bold text-[#232524] border-b border-[#E4E4DF] pb-1">3. 停止輸注後延長觀察</div>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>一般病人持續監測<strong>至少 3–5 天</strong>（觀察至血壓降幅回升）</span>
+              </label>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>輕中度腎/肝功能不全者建議延長監測<strong>至少 5 天</strong></span>
+              </label>
+              <label class="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" class="mt-0.5 accent-[#2C4A42]" />
+                <span>留意活性代謝物 OR-1896 延續效應（持續 7–9 天）</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 模組五：實證療效與副作用追蹤（逐項翻轉卡片 Flip Cards） ==================== -->
+      <section class="surface-card overflow-hidden" id="sec-mod5">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left hover:bg-[#FAF9F7] transition" data-body="body-mod5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#EBF1EF] text-[#2C4A42] shrink-0">05</span>
+            <span class="text-sm font-bold text-[#232524]">實證療效與副作用追蹤（點擊翻轉卡片）</span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="body-mod5" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-3 text-xs">
+          <div class="flex items-center justify-between text-[11px] text-[#5C605E]">
+            <span>點擊任一張實證卡片，即可翻轉檢視詳細對照數據與臨床解義</span>
+            <button type="button" id="flipAllEvidenceBtn" class="px-2.5 py-1 rounded-lg border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] font-semibold text-[#232524] shrink-0">
+              全部翻面
+            </button>
+          </div>
+
+          <!-- 手機單欄 / 桌機雙欄 5 張高度自適應翻轉卡片 -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="evidenceFlipGrid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 匯出與病歷紀錄區（藥師照護紀錄一鍵複製 + 雜誌印刷級 PNG/PDF 匯出） ==================== -->
+      <section class="surface-card overflow-hidden border-[#C4D4CF] bg-[#FAF9F7]" id="sec-export">
+        <button type="button" class="card-drawer-btn w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-2.5 text-left hover:bg-[#EFEEEB]/70 transition" data-body="body-export">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#2C4A42] text-white shrink-0">匯出</span>
+            <span class="text-sm font-bold text-[#232524]">藥師照護紀錄一鍵複製 & 雜誌印刷級給藥卡輸出</span>
+          </div>
+          <svg class="chevron-rot w-4 h-4 text-[#5C605E] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <div id="body-export" class="card-drawer-body p-4 sm:p-5 border-t border-[#E4E4DF] space-y-5">
+          <!-- 區塊 A：臨床藥師照護紀錄純文字一鍵複製 -->
+          <div class="space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-[#232524]">1. 病歷紀錄格式（一鍵複製貼入 HIS 照護紀錄）</h3>
+                <p class="text-[11px] text-[#5C605E]">即時帶入病人體位、檢驗數值與目前滴定流速（1st hr 與 titrate up to）</p>
+              </div>
+              <button type="button" id="copyEmrRecordBtn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white text-xs font-bold shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+                </svg>
+                <span>一鍵複製病歷紀錄</span>
+              </button>
+            </div>
+
+            <pre id="emrNoteOutput" class="font-mono-num text-xs leading-relaxed p-4 rounded-xl bg-white border border-[#D6D6CF] text-[#232524] whitespace-pre-wrap overflow-x-auto select-all"></pre>
+          </div>
+
+          <!-- 區塊 B：統一格式「雜誌印刷品級臨床給藥建議卡」一鍵匯出 PNG / PDF -->
+          <div class="pt-4 border-t border-[#E4E4DF] space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-[#232524]">2. 統一格式「雜誌印刷品級臨床給藥建議卡」（跨職類交班轉傳）</h3>
+                <p class="text-[11px] text-[#5C605E]">整合病人專屬泡製與階梯流速，一鍵下載 2x 高解析度 PNG 圖檔或列印儲存 A4 PDF</p>
+              </div>
+
+              <div class="grid grid-cols-2 sm:flex items-center gap-2">
+                <button type="button" id="exportPngBtn" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white text-xs font-bold shadow-sm transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>匯出圖檔 (PNG)</span>
+                </button>
+                <button type="button" id="exportPdfBtn" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#2C4A42] bg-white hover:bg-[#EBF1EF] text-[#2C4A42] text-xs font-bold transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                  </svg>
+                  <span>列印 / 儲存 PDF</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 雜誌印刷品級卡片即時預覽 -->
+            <div id="magazineCardPreview" class="rounded-2xl border border-[#D6D6CF] bg-white p-4 sm:p-6 shadow-xs space-y-4 text-xs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 頁尾醫療決策輔助免責聲明 -->
+      <footer class="pt-2 pb-4 text-center text-[11px] text-[#5C605E]">
+        僅供醫療專業人員決策輔助，不取代臨床專業判斷。
+      </footer>
+    </main>
+  </div>
+
+  <!-- ==================== 專屬列印容器（僅於列印 / 儲存 PDF 時全幅顯示） ==================== -->
+  <div id="printMagazineSheet" class="hidden"></div>
+
+  <!-- ==================== 手機版底部單一固定導覽列（<768px 顯示，含額外 36px 避讓緩衝） ==================== -->
+  <nav class="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FAF9F7]/95 backdrop-blur-md border-t border-[#E4E4DF] px-1.5 pt-1.5"
+       style="padding-bottom: calc(2.25rem + env(safe-area-inset-bottom));" aria-label="手機底部模組導覽">
+    <div class="grid grid-cols-5 gap-1 text-[10px] font-bold">
+      <button type="button" data-jump="sec-mod1" class="mobile-nav-btn nav-active-mobile py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>決策樹</span>
+      </button>
+      <button type="button" data-jump="sec-mod2" class="mobile-nav-btn py-1.5 rounded-xl text-[#5C605E] flex flex-col items-center justify-center gap-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/></svg>
+        <span>風險評估</span>
+      </button>
+      <button type="button" data-jump="sec-mod3" class="mobile-nav-btn py-1.5 rounded-xl text-[#5C605E] flex flex-col items-center justify-center gap-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+        <span>滴定計算</span>
+      </button>
+      <button type="button" data-jump="sec-mod4" class="mobile-nav-btn py-1.5 rounded-xl text-[#5C605E] flex flex-col items-center justify-center gap-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <span>監測相容</span>
+      </button>
+      <button type="button" data-jump="sec-mod5" class="mobile-nav-btn py-1.5 rounded-xl text-[#5C605E] flex flex-col items-center justify-center gap-0.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+        <span>實證翻轉</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== 方案一：大面積彈跳視窗（Modal Sheet）階梯滴定評估 ==================== -->
+  <div id="titrationModalBackdrop" class="no-print hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="modalTitleText">
+    <div class="modal-anim w-full max-w-xl bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E4DF] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 bg-[#FAF9F7] border-b border-[#E4E4DF] flex items-center justify-between">
+        <div>
+          <div class="font-mono-num text-[11px] font-bold text-[#2C4A42] uppercase tracking-wider">HOURLY TITRATION ASSESSMENT</div>
+          <h3 id="modalTitleText" class="text-base sm:text-lg font-bold text-[#232524]">初始流速耐受度評估</h3>
+        </div>
+        <button type="button" id="closeTitrationModalBtn" class="p-2 rounded-xl hover:bg-[#EFEEEB] text-[#5C605E]" aria-label="關閉評估視窗">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="surface-subtle p-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[#5C605E]">當前階段劑量與配製濃度</div>
+            <div id="modalMetaSub" class="font-mono-num font-bold text-sm text-[#232524] mt-0.5">0.05 mcg/kg/min ｜ 0.05 mg/mL</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[#5C605E]">設定流速</div>
+            <div class="font-mono-num text-3xl font-bold text-[#2C4A42]"><span id="modalRateBig">--</span> <span class="text-xs">mL/hr</span></div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-[#232524]">每小時床邊耐受性檢核（醫師 / 藥師 / 護理共同確認）：</div>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border border-[#E4E4DF] hover:bg-[#FAF9F7] cursor-pointer">
+            <input type="checkbox" id="mChkBp" checked class="mt-0.5 accent-[#2C4A42] w-4 h-4" />
+            <div>
+              <div class="font-bold text-[#232524]">血壓穩定，無低血壓反應</div>
+              <div class="text-[#5C605E] mt-0.5">確認無 SBP &lt; 100 或 DBP &lt; 60 mmHg；若發生低血壓，可暫停降壓藥物或調降／暫停 Levosimendan。</div>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border border-[#E4E4DF] hover:bg-[#FAF9F7] cursor-pointer">
+            <input type="checkbox" id="mChkAf" checked class="mt-0.5 accent-[#2C4A42] w-4 h-4" />
+            <div>
+              <div class="font-bold text-[#232524]">連續 ECG 平穩，無新發心房顫動 (AF) 或心室性心律不整</div>
+              <div class="text-[#5C605E] mt-0.5">觀察心跳變化與心電圖節律穩定度。</div>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border border-[#E4E4DF] hover:bg-[#FAF9F7] cursor-pointer">
+            <input type="checkbox" id="mChkHeadache" checked class="mt-0.5 accent-[#2C4A42] w-4 h-4" />
+            <div>
+              <div class="font-bold text-[#232524]">血清鉀維持 ≥ 4.0 mmol/L 且無嚴重頭痛 / 頭暈</div>
+              <div class="text-[#5C605E] mt-0.5">提醒病人留意血管擴張引起之頭痛與頭暈，預防跌倒。</div>
+            </div>
+          </label>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <div class="font-bold text-[#232524]">點選「評估結果」並套用至階梯流程：</div>
+          <div id="modalActionBtnGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 操作回饋 Toast -->
+  <div id="feedbackToast" class="no-print hidden fixed bottom-28 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#232524] text-white text-xs font-semibold shadow-lg"></div>
+
+  <script>
+    (function () {
+      const HIS_SAMPLE_TEXT = [
+        '71y, male, 165cm  /  67.9kg',
+        '2026-12-06 07:40 (Blood)      Creatinine     1.16    mg/dL',
+        '2026-12-06 07:40 (Blood)      Na             136     mmol/L',
+        '2026-12-06 07:40 (Blood)      K              3.0     mmol/L',
+        'PR : \t91\tbpm\t(2026-12-06 16:06)',
+        'BP : \t115/80\tmmHg\t(2026-12-06 16:06)',
+        'RR : \t19\t/min\t(2026-12-06 16:06)',
+        'BT : \t36.3\t°C\t(2026-12-06 14:00)',
+        'SPO2 : \t100\t%\t(2026-12-06 16:06)'
+      ].join('\n');
+
+      const appState = {
+        allCollapsed: false,
+        hisBarExpanded: false,
+        scenario: 'adhf',
+        concMcgMl: 50,
+        activeStage: 0,
+        paused: false,
+        modalStage: 0,
+        crclManual: false,
+        spo2Text: '',
+        naText: '',
+        roundedRates: [null, null, null],
+        exactRates: [null, null, null],
+        usedWeight: null,
+        flippedCards: [false, false, false, false, false]
+      };
+
+      const scenariosData = {
+        adhf: {
+          pill: '急性失代償心衰竭 (ADHF)｜預設不給 Loading dose',
+          html: '<strong>A. 急性失代償性慢性心衰竭 (ADHF)：</strong>台灣仿單核准適應症（LIDO / SURVIVE / REVIVE-II 實證顯著改善急性期心輸出量、降低 PCWP 與 BNP，但不改變長期全因死亡率）。<strong>預設不給予 Loading dose</strong>，直接以低維持劑量起始並每小時依耐受性逐步調升。'
+        },
+        bb: {
+          pill: '併用 β-blocker 低心輸出｜鈣離子增敏不受拮抗',
+          html: '<strong>B. 已長期使用 β-blocker 併低心輸出：</strong>Levosimendan 透過與心肌 Troponin C 結合增加鈣離子敏感度，不依賴 β-受體，療效不被併用之 β-blocker 拮抗減弱（SURVIVE 亞組分析顯示此族群具較佳趨勢），可替代 Dobutamine；仍須密切留意周邊血管擴張引起之低血壓。'
+        },
+        surg: {
+          pill: '心臟手術後低心輸出 / 預防 (Off-label)｜建議強度低',
+          html: '<strong>C. 心臟手術後低心輸出 / 預防 (Off-label)：</strong>大型試驗（LICORN、LEVO-CTS、CHEETAH）顯示未能降低術後死亡率、透析比率或心肌缺血，僅可減少其他強心藥物使用（證據：中 / 建議強度：低），不建議常規預防性投予。'
+        },
+        shock: {
+          pill: '心因性休克 / VA-ECMO / 敗血性休克｜實證無存活優勢',
+          html: '<strong>D. 心因性休克 / VA-ECMO / 敗血性休克：</strong>LEVOECMO (JAMA 2026) 顯示未能縮短 VA-ECMO 脫離時間，30 天與 60 天存活率均無差異；LeoPARDS 顯示敗血性休克無器官支持益處且增加心律不整，<strong>不建議使用</strong>。若 SBP &lt; 85 mmHg 嚴禁單獨使用，必須併用 Norepinephrine。'
+        }
+      };
+
+      const stageMeta = [
+        { title: '初始流速', baseDose: 0.05, hrDose: 3 },
+        { title: '接續流速', baseDose: 0.10, hrDose: 6 },
+        { title: '最大流速', baseDose: 0.20, hrDose: 12 }
+      ];
+
+      // 模組 05：5 張實證與不良反應翻轉卡片資料
+      const evidenceCardsData = [
+        {
+          tag: '台灣仿單核准適應症',
+          indication: '急性失代償心衰竭 (ADHF)',
+          trials: 'LIDO / SURVIVE / REVIVE-II / RUSSLAN',
+          comparator: 'Dobutamine 或 安慰劑',
+          details: '顯著改善急性期血行動力學（心輸出量上升、PCWP 下降）與降低 BNP，已長期使用 β-blocker 者療效不受拮抗減弱；但 SURVIVE（180 天）與 REVIVE-II（90 天）未能降低長期全因死亡率。',
+          interpretation: '臨床解義：適合需短期急性血行動力學支持、特別是併用 β-blocker 的 ADHF 病人；不宜期待單靠單次輸注改變長期存活率。'
+        },
+        {
+          tag: 'Off-label 圍術期評估',
+          indication: '心臟手術低心輸出預防 (Off-label)',
+          trials: 'LICORN / LEVO-CTS / CHEETAH',
+          comparator: '安慰劑',
+          details: '大型隨機對照試驗顯示未能降低心臟手術後死亡率、急性腎損傷需透析比率或圍術期心肌缺血，僅能減少其他傳統強心藥物之併用需求。',
+          interpretation: '臨床解義：證據等級「中」、建議強度「低」，不建議作為心臟手術常規預防性投予。'
+        },
+        {
+          tag: '機械循環輔助評估',
+          indication: '心因性休克 / VA-ECMO 脫離輔助',
+          trials: 'LEVOECMO (JAMA 2026)',
+          comparator: '安慰劑輔助脫離',
+          details: '針對接受 VA-ECMO 的嚴重心因性休克病人，未能縮短成功脫離 ECMO 的時間，且 30 天與 60 天存活率均無顯著差異。',
+          interpretation: '臨床解義：若血壓偏低（SBP < 85 mmHg）嚴禁單獨使用，若臨床評估仍需使用必須併用 Norepinephrine。'
+        },
+        {
+          tag: '不建議使用族群',
+          indication: '敗血性休克 (Septic Shock)',
+          trials: 'LeoPARDS',
+          comparator: '安慰劑',
+          details: '在標準治療外加用 Levosimendan 並未改善多重器官功能或降低死亡率，反而觀察到較高的心室上心律不整與脫離呼吸器困難風險。',
+          interpretation: '臨床解義：敗血性休克族群無器官支持益處且不良反應增加，臨床上不建議使用。'
+        },
+        {
+          tag: '統合分析與床邊監測',
+          indication: '綜合實證總結與常見副作用追蹤',
+          trials: 'Cochrane 2020 & 仿單不良反應數據',
+          comparator: '低血壓 15.5%｜低血鉀 9.4%｜AF 9.1%｜頭痛 8%',
+          details: 'Cochrane 2020 指出整體證據品質低至中，缺乏一致的長期存活優勢。床邊最常見副作用為低血壓（15.5%）、低血鉀（9.4%）、心房顫動（9.1%）、頭痛（8.0%）與心室性心搏過速。',
+          interpretation: '臨床解義：輸注前務必維持 K+ ≥ 4.0 mmol/L、省略 Loading dose；發生低血壓時可暫停降壓藥或調降/暫停本品，並衛教防跌。'
+        }
+      ];
+
+      const dom = {
+        sex: document.getElementById('inSex'),
+        age: document.getElementById('inAge'),
+        height: document.getElementById('inHeight'),
+        weight: document.getElementById('inWeight'),
+        weightBasis: document.getElementById('weightBasisSelect'),
+        sbp: document.getElementById('inSbp'),
+        dbp: document.getElementById('inDbp'),
+        scr: document.getElementById('inScr'),
+        crcl: document.getElementById('inCrcl'),
+        potassium: document.getElementById('inPotassium'),
+        hepatic: document.getElementById('inHepatic'),
+        echo: document.getElementById('inEcho'),
+        lvef: document.getElementById('inLvef'),
+        tpr: document.getElementById('inTpr'),
+        esrdHalf: document.getElementById('esrdHalfCheck')
+      };
+
+      function showToast(msg) {
+        const t = document.getElementById('feedbackToast');
+        t.textContent = msg;
+        t.classList.remove('hidden');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => t.classList.add('hidden'), 2500);
+      }
+
+      // 渲染模組 05 逐項翻轉卡片
+      function renderEvidenceCards() {
+        const grid = document.getElementById('evidenceFlipGrid');
+        grid.innerHTML = evidenceCardsData.map((item, idx) => {
+          const flipped = appState.flippedCards[idx];
+          if (!flipped) {
+            return `
+              <div class="flip-card rounded-2xl border border-[#E4E4DF] bg-white hover:border-[#2C4A42] p-4 shadow-2xs transition" data-flip-idx="${idx}" role="button" tabindex="0" aria-label="${item.indication}，點擊翻轉檢視詳細解義">
+                <div class="flip-card-inner flex flex-col justify-between gap-3">
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#EBF1EF] text-[#2C4A42]">${item.tag}</span>
+                      <span class="font-mono-num text-[11px] text-[#5C605E]">#${idx + 1}</span>
+                    </div>
+                    <h4 class="text-sm font-bold text-[#232524] leading-snug pt-0.5">${item.indication}</h4>
+                    <div class="font-mono-num text-xs font-semibold text-[#2C4A42]">${item.trials}</div>
+                  </div>
+                  <div class="pt-2 border-t border-[#E4E4DF] flex items-center justify-between text-[11px] font-semibold text-[#5C605E]">
+                    <span>點擊翻轉檢視詳細內容與臨床解義</span>
+                    <svg class="w-4 h-4 text-[#2C4A42]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            `;
+          } else {
+            return `
+              <div class="flip-card is-flipped rounded-2xl border-2 border-[#2C4A42] bg-[#F2F7F5] p-4 shadow-xs transition" data-flip-idx="${idx}" role="button" tabindex="0" aria-label="${item.indication} 背面詳細解義，點擊返回正面">
+                <div class="flip-card-inner space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 border-b border-[#C4D4CF] pb-2">
+                    <span class="font-mono-num text-[11px] font-bold text-[#2C4A42]">${item.trials}</span>
+                    <span class="inline-flex items-center gap-1 text-[11px] font-bold text-[#2C4A42] bg-white px-2 py-0.5 rounded-full border border-[#C4D4CF]">
+                      <span>返回正面</span>
+                      <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-[#5C605E]"><strong>對照組／核心指標：</strong>${item.comparator}</div>
+                  <p class="text-xs text-[#232524] leading-relaxed">${item.details}</p>
+                  <div class="p-2.5 rounded-xl bg-white border border-[#C4D4CF] text-xs text-[#2C4A42] font-medium leading-relaxed">
+                    ${item.interpretation}
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+        }).join('');
+
+        grid.querySelectorAll('.flip-card').forEach(card => {
+          const toggleFlip = () => {
+            const idx = parseInt(card.dataset.flipIdx, 10);
+            appState.flippedCards[idx] = !appState.flippedCards[idx];
+            renderEvidenceCards();
+          };
+          card.addEventListener('click', toggleFlip);
+          card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleFlip();
+            }
+          });
+        });
+
+        const anyFront = appState.flippedCards.some(v => !v);
+        document.getElementById('flipAllEvidenceBtn').textContent = anyFront ? '全部翻面' : '全部回正面';
+      }
+
+      document.getElementById('flipAllEvidenceBtn').addEventListener('click', () => {
+        const targetState = appState.flippedCards.some(v => !v);
+        appState.flippedCards = appState.flippedCards.map(() => targetState);
+        renderEvidenceCards();
+      });
+
+      // 單一導覽跳轉
+      document.querySelectorAll('[data-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.jump;
+          const targetEl = document.getElementById(targetId);
+          if (!targetEl) return;
+
+          const bodyEl = targetEl.querySelector('.card-drawer-body');
+          const toggleBtn = targetEl.querySelector('.card-drawer-btn');
+          if (bodyEl && bodyEl.classList.contains('hidden')) {
+            bodyEl.classList.remove('hidden');
+            if (toggleBtn) toggleBtn.classList.remove('is-collapsed');
+          }
+
+          document.querySelectorAll('.desktop-nav-btn').forEach(b => {
+            const match = b.dataset.jump === targetId;
+            b.classList.toggle('nav-active-desktop', match);
+            b.classList.toggle('text-[#5C605E]', !match);
+          });
+          document.querySelectorAll('.mobile-nav-btn').forEach(b => {
+            const match = b.dataset.jump === targetId;
+            b.classList.toggle('nav-active-mobile', match);
+            b.classList.toggle('text-[#5C605E]', !match);
+          });
+
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+
+      // 全站卡片獨立展開/收合
+      document.querySelectorAll('.card-drawer-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const body = document.getElementById(btn.dataset.body);
+          if (!body) return;
+          const isHidden = body.classList.contains('hidden');
+          body.classList.toggle('hidden', !isHidden);
+          btn.classList.toggle('is-collapsed', !isHidden);
+        });
+      });
+
+      // 全部收合 / 全部展開
+      document.getElementById('toggleAllCardsBtn').addEventListener('click', () => {
+        appState.allCollapsed = !appState.allCollapsed;
+        document.querySelectorAll('.card-drawer-body').forEach(b => {
+          b.classList.toggle('hidden', appState.allCollapsed);
+        });
+        document.querySelectorAll('.card-drawer-btn').forEach(b => {
+          b.classList.toggle('is-collapsed', appState.allCollapsed);
+        });
+        document.getElementById('toggleAllLabel').textContent = appState.allCollapsed ? '全部展開' : '全部收合';
+      });
+
+      // 方案二：精簡 HIS 解析條展開/收合
+      function setHisBarExpanded(expand) {
+        appState.hisBarExpanded = expand;
+        document.getElementById('hisExpandBody').classList.toggle('hidden', !expand);
+        document.getElementById('hisBarChevron').classList.toggle('-rotate-90', !expand);
+      }
+
+      document.getElementById('toggleHisBarBtn').addEventListener('click', () => {
+        setHisBarExpanded(!appState.hisBarExpanded);
+      });
+
+      // 模組一情境切換
+      document.querySelectorAll('.sc-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          appState.scenario = btn.dataset.sc;
+          document.querySelectorAll('.sc-choice').forEach(b => {
+            const active = b.dataset.sc === appState.scenario;
+            b.className = active
+              ? 'sc-choice text-left p-3.5 rounded-xl border-2 border-[#2C4A42] bg-[#EBF1EF]/60 transition'
+              : 'sc-choice text-left p-3.5 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] transition';
+          });
+          renderScenario();
+        });
+      });
+
+      function renderScenario() {
+        const d = scenariosData[appState.scenario];
+        document.getElementById('pill-mod1').textContent = d.pill;
+        document.getElementById('scDetailContent').innerHTML = d.html;
+      }
+
+      // 純本機端 HIS 文字智慧貼上解析器
+      function parseHisRawText(raw) {
+        if (!raw || !raw.trim()) {
+          showToast('貼上框為空，請先貼入病人資料');
+          return;
+        }
+
+        const ageM = raw.match(/(\d{1,3})\s*(?:y\/o|yo|y|歲|yrs?)\b/i);
+        if (ageM) dom.age.value = parseInt(ageM[1], 10);
+
+        if (/\bfemale\b|\bF\b|女/i.test(raw)) dom.sex.value = 'female';
+        else if (/\bmale\b|\bM\b|男/i.test(raw)) dom.sex.value = 'male';
+
+        const htM = raw.match(/(\d{2,3}(?:\.\d+)?)\s*cm\b/i);
+        if (htM) dom.height.value = parseFloat(htM[1]);
+
+        const wtM = raw.match(/(\d{2,3}(?:\.\d+)?)\s*kg\b/i);
+        if (wtM) dom.weight.value = parseFloat(wtM[1]);
+
+        const scrM = raw.match(/(?:Creatinine|SCr)\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+        if (scrM) {
+          dom.scr.value = parseFloat(scrM[1]);
+          appState.crclManual = false;
+        }
+
+        const kM = raw.match(/(?:^|\s|[^\w])K\s*[:：]?\s*(\d+(?:\.\d+)?)/i);
+        if (kM) dom.potassium.value = parseFloat(kM[1]);
+
+        const naM = raw.match(/(?:^|\s|[^\w])Na\s*[:：]?\s*(\d{2,3}(?:\.\d+)?)/i);
+        appState.naText = naM ? naM[1] : '';
+
+        const bpM = raw.match(/\bBP\b\s*[:：]?\s*(\d{2,3})\s*\/\s*(\d{2,3})/i);
+        if (bpM) {
+          dom.sbp.value = parseInt(bpM[1], 10);
+          dom.dbp.value = parseInt(bpM[2], 10);
+        }
+
+        const btM = raw.match(/\bBT\b\s*[:：]?\s*(\d{2}(?:\.\d+)?)/i);
+        const prM = raw.match(/\bPR\b\s*[:：]?\s*(\d{2,3})/i);
+        const rrM = raw.match(/\bRR\b\s*[:：]?\s*(\d{1,2})/i);
+        if (btM || prM || rrM) {
+          dom.tpr.value = `${btM ? btM[1] : '-'} / ${prM ? prM[1] : '-'} / ${rrM ? rrM[1] : '-'}`;
+        }
+
+        const spo2M = raw.match(/\bSPO2\b\s*[:：]?\s*(\d{2,3})/i);
+        appState.spo2Text = spo2M ? `SpO2 ${spo2M[1]}%` : '';
+
+        const lvefM = raw.match(/\bLVEF\b\s*[:：]?\s*(\d{1,2}(?:\.\d+)?\s*%?)/i);
+        if (lvefM) dom.lvef.value = lvefM[1].includes('%') ? lvefM[1] : `${lvefM[1]}%`;
+
+        const parsedTag = document.getElementById('hisParsedTag');
+        parsedTag.textContent = `已解析 ${dom.age.value || '-'}y ${dom.weight.value || '-'}kg`;
+        parsedTag.classList.remove('hidden');
+
+        recalculateSystem(false);
+        showToast('已完成本機 HIS 資料解析並自動代入欄位');
+      }
+
+      document.getElementById('loadSampleCaseBtn').addEventListener('click', () => {
+        setHisBarExpanded(true);
+        document.getElementById('hisRawTextarea').value = HIS_SAMPLE_TEXT;
+        parseHisRawText(HIS_SAMPLE_TEXT);
+      });
+
+      document.getElementById('runHisParseBtn').addEventListener('click', () => {
+        parseHisRawText(document.getElementById('hisRawTextarea').value);
+      });
+
+      document.getElementById('clearHisTextareaBtn').addEventListener('click', () => {
+        document.getElementById('hisRawTextarea').value = '';
+      });
+
+      dom.crcl.addEventListener('input', () => {
+        appState.crclManual = dom.crcl.value.trim() !== '';
+        recalculateSystem(false);
+      });
+
+      // 全系統數值計算與畫面連動
+      function recalculateSystem(triggerSlideAnim) {
+        const sex = dom.sex.value;
+        const age = parseFloat(dom.age.value);
+        const height = parseFloat(dom.height.value);
+        const weight = parseFloat(dom.weight.value);
+        const sbp = parseFloat(dom.sbp.value);
+        const dbp = parseFloat(dom.dbp.value);
+        const scr = parseFloat(dom.scr.value);
+        const potassium = parseFloat(dom.potassium.value);
+        const hepatic = dom.hepatic.value;
+
+        let ibw = NaN;
+        let abw = NaN;
+        if (!isNaN(height) && height > 0 && (sex === 'male' || sex === 'female')) {
+          const base = sex === 'male' ? 50 : 45.5;
+          ibw = base + 0.91 * (height - 152.4);
+          if (!isNaN(weight) && weight > 0) {
+            abw = ibw + 0.4 * (weight - ibw);
+          }
+        }
+        document.getElementById('valIbw').textContent = !isNaN(ibw) ? ibw.toFixed(1) : '--';
+        document.getElementById('valAbw').textContent = !isNaN(abw) ? abw.toFixed(1) : '--';
+
+        const obesityTag = document.getElementById('obesityHintTag');
+        if (!isNaN(weight) && !isNaN(ibw) && weight > ibw * 1.2) {
+          obesityTag.classList.remove('hidden');
+        } else {
+          obesityTag.classList.add('hidden');
+        }
+
+        if (!appState.crclManual) {
+          if (!isNaN(age) && !isNaN(weight) && !isNaN(scr) && scr > 0 && (sex === 'male' || sex === 'female')) {
+            let cg = ((140 - age) * weight) / (72 * scr);
+            if (sex === 'female') cg *= 0.85;
+            dom.crcl.value = cg.toFixed(1);
+            document.getElementById('crclSourceTag').textContent = 'CG 自動';
+          } else {
+            dom.crcl.value = '';
+            document.getElementById('crclSourceTag').textContent = 'CG 自動';
+          }
+        } else {
+          document.getElementById('crclSourceTag').textContent = '手動輸入';
+        }
+        const crcl = parseFloat(dom.crcl.value);
+
+        const spo2Badge = document.getElementById('spo2Badge');
+        if (appState.spo2Text) {
+          spo2Badge.textContent = appState.spo2Text;
+          spo2Badge.classList.remove('hidden');
+        } else {
+          spo2Badge.classList.add('hidden');
+        }
+
+        const summaryItems = [];
+        if (sex) summaryItems.push(sex);
+        if (!isNaN(age)) summaryItems.push(`${age}y`);
+        if (!isNaN(weight)) summaryItems.push(`${weight}kg`);
+        if (!isNaN(sbp) && !isNaN(dbp)) summaryItems.push(`BP ${sbp}/${dbp}`);
+        if (!isNaN(crcl)) summaryItems.push(`CrCl ${crcl}`);
+        if (!isNaN(potassium)) summaryItems.push(`K+ ${potassium}`);
+        document.getElementById('topPatientSummaryPill').textContent =
+          summaryItems.length ? summaryItems.join(' ｜ ') : '空白初始狀態';
+
+        // 臨床紅線與警戒評估
+        const redlines = [];
+        if (!isNaN(sbp) && sbp < 85) {
+          redlines.push({
+            lvl: 'danger',
+            text: '【高危低血壓 SBP < 85 mmHg】不建議單獨使用，若臨床必要請併用 Norepinephrine（注意可能減弱 Levosimendan 效益）。'
+          });
+        } else if ((!isNaN(sbp) && sbp < 100) || (!isNaN(dbp) && dbp < 60)) {
+          redlines.push({
+            lvl: 'warn',
+            text: '【血壓警戒 SBP < 100 或 DBP < 60 mmHg】屬仿單禁忌/高風險區間，務必省略 Loading dose 並密切監測血壓。'
+          });
+        }
+
+        if (!isNaN(crcl) && crcl < 30) {
+          redlines.push({
+            lvl: 'danger',
+            text: '【重度腎功能不全 CrCl < 30 mL/min】仿單列為禁忌；活性代謝物（OR-1855/OR-1896，半衰期 75–80 hr）易蓄積，若評估使用需考量 ESRD 減半劑量並延長監測。'
+          });
+        } else if (!isNaN(crcl) && crcl < 60) {
+          redlines.push({
+            lvl: 'warn',
+            text: '【輕中度腎功能不全 CrCl 30–59 mL/min】活性代謝物清除減慢，停藥後監測應延長至至少 5 天。'
+          });
+        }
+
+        if (hepatic === 'severe') {
+          redlines.push({
+            lvl: 'danger',
+            text: '【重度肝功能不全】仿單列為禁忌症，請避免使用。'
+          });
+        } else if (hepatic === 'mild_mod') {
+          redlines.push({
+            lvl: 'warn',
+            text: '【輕中度肝功能不全】代謝物半衰期可能延長，停藥後建議監測至少 5 天。'
+          });
+        }
+
+        if (!isNaN(potassium) && potassium < 4.0) {
+          redlines.push({
+            lvl: 'warn',
+            text: `【低血鉀警示 K+ ${potassium} mmol/L】低於 4.0 mmol/L 安全目標，輸注前應先補正低血鉀以預防心律不整。`
+          });
+        }
+
+        const redlineBanner = document.getElementById('globalRedlineBanner');
+        if (redlines.length) {
+          redlineBanner.classList.remove('hidden');
+          redlineBanner.innerHTML = redlines.map(r => `
+            <div class="flex items-start gap-2 text-xs ${r.lvl === 'danger' ? 'text-red-800 font-bold' : 'text-amber-900 font-semibold'}">
+              <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${r.lvl === 'danger' ? 'bg-red-600' : 'bg-amber-500'}"></span>
+              <span>${r.text}</span>
+            </div>
+          `).join('');
+        } else {
+          redlineBanner.classList.add('hidden');
+          redlineBanner.innerHTML = '';
+        }
+
+        // 模組二風險評估四宮格
+        document.getElementById('riskDynamicGrid').innerHTML = `
+          <div class="surface-subtle p-3.5 space-y-1">
+            <div class="flex justify-between font-bold text-[#232524]">
+              <span>1. 血壓與灌流壓門檻</span>
+              <span class="font-mono-num ${!isNaN(sbp) && sbp < 85 ? 'text-red-700' : (!isNaN(sbp) && sbp < 100) ? 'text-amber-700' : 'text-[#2C4A42]'}">
+                ${!isNaN(sbp) && !isNaN(dbp) ? `${sbp}/${dbp} mmHg` : '待輸入'}
+              </span>
+            </div>
+            <p class="text-[11px] text-[#5C605E] leading-relaxed">
+              ${!isNaN(sbp) && sbp < 85
+                ? 'SBP < 85 mmHg：不可單獨給藥，需併用 Norepinephrine 維持灌流壓。'
+                : (!isNaN(sbp) && sbp < 100) || (!isNaN(dbp) && dbp < 60)
+                ? '低於 SBP 100 或 DBP 60 仿單警戒線，嚴禁 Loading dose。'
+                : '符合基礎血壓條件，仍建議預設不給 Loading dose。'}
+            </p>
+          </div>
+
+          <div class="surface-subtle p-3.5 space-y-1">
+            <div class="flex justify-between font-bold text-[#232524]">
+              <span>2. 腎功能與代謝物蓄積</span>
+              <span class="font-mono-num ${!isNaN(crcl) && crcl < 30 ? 'text-red-700' : (!isNaN(crcl) && crcl < 60) ? 'text-amber-700' : 'text-[#2C4A42]'}">
+                ${!isNaN(crcl) ? `CrCl ${crcl} ml/min` : '待輸入'}
+              </span>
+            </div>
+            <p class="text-[11px] text-[#5C605E] leading-relaxed">
+              ${!isNaN(crcl) && crcl < 30
+                ? 'CrCl < 30 仿單禁忌；OR-1896 AUC 可升至 170%，若使用需 ESRD 減半劑量。'
+                : !isNaN(crcl) && crcl < 60
+                ? '輕中度腎不全（30–59）：停藥後監測應延長至至少 5 天。'
+                : '一般停藥後持續非侵入性監測至少 3–5 天。'}
+            </p>
+          </div>
+
+          <div class="surface-subtle p-3.5 space-y-1">
+            <div class="flex justify-between font-bold text-[#232524]">
+              <span>3. 肝功能排除評估</span>
+              <span class="${hepatic === 'severe' ? 'text-red-700' : hepatic === 'mild_mod' ? 'text-amber-700' : 'text-[#2C4A42]'} font-bold">
+                ${hepatic === 'severe' ? '重度不全' : hepatic === 'mild_mod' ? '輕中度不全' : '正常'}
+              </span>
+            </div>
+            <p class="text-[11px] text-[#5C605E] leading-relaxed">
+              ${hepatic === 'severe'
+                ? '重度肝功能不全為仿單禁忌症。'
+                : hepatic === 'mild_mod'
+                ? '無需調整起始劑量，但停藥後監測建議延長至至少 5 天。'
+                : '無肝功能相關排除延遲風險。'}
+            </p>
+          </div>
+
+          <div class="surface-subtle p-3.5 space-y-1">
+            <div class="flex justify-between font-bold text-[#232524]">
+              <span>4. 血清鉀與心律安全</span>
+              <span class="font-mono-num ${!isNaN(potassium) && potassium < 4.0 ? 'text-amber-700' : 'text-[#2C4A42]'}">
+                ${!isNaN(potassium) ? `K+ ${potassium} mmol/L` : '待輸入'}
+              </span>
+            </div>
+            <p class="text-[11px] text-[#5C605E] leading-relaxed">
+              ${!isNaN(potassium) && potassium < 4.0
+                ? '低於 4.0 mmol/L 安全目標！給藥前應先補鉀以降低 AF 與心室心律不整風險。'
+                : '維持 K+ ≥ 4.0 mmol/L 並矯正低血容積。'}
+            </p>
+          </div>
+        `;
+
+        // 模組三滴定階梯流速計算
+        let chosenWt = weight;
+        let basisLabel = '實際體重';
+        if (dom.weightBasis.value === 'ibw' && !isNaN(ibw)) {
+          chosenWt = ibw;
+          basisLabel = 'IBW';
+        } else if (dom.weightBasis.value === 'abw' && !isNaN(abw)) {
+          chosenWt = abw;
+          basisLabel = 'ABW';
+        }
+        appState.usedWeight = !isNaN(chosenWt) && chosenWt > 0 ? chosenWt : null;
+
+        const esrdFactor = dom.esrdHalf.checked ? 0.5 : 1.0;
+        const concLabel = appState.concMcgMl === 50 ? '0.05 mg/mL' : '0.025 mg/mL';
+
+        stageMeta.forEach((meta, idx) => {
+          const effDose = meta.baseDose * esrdFactor;
+          const effHr = meta.hrDose * esrdFactor;
+          document.getElementById(`badge-conc-${idx}`).textContent = concLabel;
+          document.getElementById(`sub-dose-${idx}`).textContent = idx === 0
+            ? `${effDose} mcg/kg/min（${effHr} mcg/kg/hr）｜預設不給 Loading dose`
+            : `${effDose} mcg/kg/min（${effHr} mcg/kg/hr）｜${idx === 1 ? '無低血壓、AF、頭痛時每小時調升' : '連續輸注 24 小時上限'}`;
+
+          if (appState.usedWeight) {
+            const exact = (appState.usedWeight * effDose * 60) / appState.concMcgMl;
+            const rounded = Math.round(exact);
+            appState.exactRates[idx] = exact;
+            appState.roundedRates[idx] = rounded;
+            document.getElementById(`rate-val-${idx}`).textContent = rounded;
+            document.getElementById(`rate-raw-${idx}`).textContent =
+              `(精算 ${exact.toFixed(1)} mL/hr，四捨五入｜${basisLabel} ${appState.usedWeight.toFixed(1)}kg${dom.esrdHalf.checked ? '·ESRD減半' : ''})`;
+          } else {
+            appState.exactRates[idx] = null;
+            appState.roundedRates[idx] = null;
+            document.getElementById(`rate-val-${idx}`).textContent = '--';
+            document.getElementById(`rate-raw-${idx}`).textContent = '(請先於上方輸入病人體重)';
+          }
+        });
+
+        [0, 1, 2].forEach(idx => {
+          const card = document.getElementById(`card-stage-${idx}`);
+          const node = document.getElementById(`node-${idx}`);
+          const stateBadge = document.getElementById(`badge-state-${idx}`);
+          const flowDot = document.getElementById(`flow-${idx}`);
+
+          card.classList.remove('stage-active', 'stage-passed', 'stage-dormant', 'stage-paused', 'animate-stage-shift');
+
+          if (appState.paused && idx === appState.activeStage) {
+            card.classList.add('stage-paused');
+            node.className = 'w-5 h-5 rounded-full border-2 border-[#B91C1C] bg-[#B91C1C] flex items-center justify-center z-10';
+            stateBadge.textContent = '已暫停輸注';
+            stateBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#B91C1C] text-white';
+            if (flowDot) flowDot.classList.add('hidden');
+          } else if (idx === appState.activeStage) {
+            card.classList.add('stage-active');
+            if (triggerSlideAnim) {
+              void card.offsetWidth;
+              card.classList.add('animate-stage-shift');
+            }
+            node.className = 'w-5 h-5 rounded-full border-2 border-[#2C4A42] bg-[#2C4A42] flex items-center justify-center z-10';
+            stateBadge.textContent = '全亮啟動中';
+            stateBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2C4A42] text-white';
+            if (flowDot) flowDot.classList.remove('hidden');
+          } else if (idx < appState.activeStage) {
+            card.classList.add('stage-passed');
+            node.className = 'w-5 h-5 rounded-full border-2 border-[#2C4A42] bg-white flex items-center justify-center z-10';
+            stateBadge.textContent = '已通過評估';
+            stateBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EBF1EF] text-[#2C4A42]';
+            if (flowDot) flowDot.classList.add('hidden');
+          } else {
+            card.classList.add('stage-dormant');
+            node.className = 'w-5 h-5 rounded-full border-2 border-[#B5B9B7] bg-[#F3F3F0] flex items-center justify-center z-10';
+            stateBadge.textContent = '尚未啟動（暗流預覽）';
+            stateBadge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-black/5 text-[#5C605E]';
+            if (flowDot) flowDot.classList.add('hidden');
+          }
+        });
+
+        const r1 = appState.roundedRates[0];
+        const rUp = appState.activeStage === 2 ? appState.roundedRates[2] : appState.roundedRates[1];
+        const rateSummaryStr = r1 !== null ? `1st hr: ${r1} ➔ Up to: ${rUp} mL/hr` : '1st hr: -- ➔ Up to: -- mL/hr';
+        document.getElementById('pill-mod3').textContent = rateSummaryStr;
+        document.getElementById('sidebarRatePreview').textContent = r1 !== null ? `${r1} ➔ ${rUp} mL/hr` : '1st: -- ➔ Up to: --';
+        document.getElementById('sidebarWeightPreview').textContent = appState.usedWeight
+          ? `計算基準：${basisLabel} ${appState.usedWeight.toFixed(1)} kg`
+          : '計算基準：尚未設定體重';
+
+        // 同步生成【藥學部 臨床藥師照護紀錄 - 給藥建議】純文字格式
+        const sexOut = sex ? sex : '_';
+        const ageOut = !isNaN(age) ? `${age}` : '_';
+        const wtOut = !isNaN(weight) ? `${weight}` : '_';
+        const htOut = !isNaN(height) ? `${height}` : '_';
+        const ibwOut = !isNaN(ibw) ? `${ibw.toFixed(1)}` : '_';
+        const abwOut = !isNaN(abw) ? `${abw.toFixed(1)}` : '_';
+
+        const crclOut = !isNaN(crcl) ? `${crcl}` : '_';
+        const scrOut = !isNaN(scr) ? `${scr}` : '_';
+        const kOut = !isNaN(potassium) ? `${potassium}` : '_';
+        const echoOut = dom.echo.value.trim() ? dom.echo.value.trim() : '_';
+        const lvefOut = dom.lvef.value.trim() ? dom.lvef.value.trim().replace('%', '') : '_';
+        const tprOut = dom.tpr.value.trim() ? dom.tpr.value.trim() : '_';
+        const bpOut = (!isNaN(sbp) && !isNaN(dbp)) ? `${sbp}/${dbp}` : '_';
+
+        const prepOut = appState.concMcgMl === 50
+          ? 'Levosimendan 12.5mg/5ml + D5W to 250ml (0.05mg/ml)'
+          : 'Levosimendan 12.5mg/5ml + D5W 500ml (0.025mg/ml)';
+
+        const r1Str = r1 !== null ? `${r1}` : '_';
+        const rUpStr = rUp !== null ? `${rUp}` : '_';
+        const monitorDays = (!isNaN(crcl) && crcl < 60) || hepatic === 'mild_mod' ? 'at least 5 days' : 'at least 3-5 days';
+
+        const emrText = [
+          '【藥學部 臨床藥師照護紀錄 - 給藥建議】',
+          `基本資料：性別 ${sexOut} / 年齡 ${ageOut} / 體重 ${wtOut} kg / 身高 ${htOut} cm (IBW: ${ibwOut} kg, ABW: ${abwOut} kg)`,
+          `檢驗數值：CrCl ${crclOut} ml/min / Creatinine ${scrOut} / K ${kOut} / Heart echo ${echoOut} / LVEF ${lvefOut}%`,
+          `生命徵象：TPR ${tprOut} / BP ${bpOut} mmHg`,
+          '給藥建議：',
+          `- ${prepOut}, infusion ${r1Str} ml/hr on 1st hr, then titrate up to ${rUpStr} ml/hr [adjust dose by hour] if no side effect, such as hypotension, AF and headache.`,
+          '- monitor BP, EKG and potassium level, if hypotension, may hold anti-hypertension agents/Levosimendan or decrease dose',
+          `- Active metabolite elimination half-life 75-80 hrs, maintain effect up to 7-9 days, suggest monitoring ${monitorDays} after discontinuation.`,
+          '聯絡分機: 1596 / 1115 / 2182'
+        ].join('\n');
+
+        document.getElementById('emrNoteOutput').textContent = emrText;
+
+        // 同步渲染統一格式「雜誌印刷品級臨床給藥建議卡」
+        renderMagazineCard({
+          sexOut, ageOut, wtOut, htOut, ibwOut, abwOut,
+          crclOut, scrOut, kOut, echoOut, lvefOut, tprOut, bpOut,
+          r0: appState.roundedRates[0],
+          r1: appState.roundedRates[1],
+          r2: appState.roundedRates[2],
+          rUpStr,
+          basisLabel,
+          usedWeight: appState.usedWeight,
+          concLabel,
+          esrdHalf: dom.esrdHalf.checked
+        });
+      }
+
+      function renderMagazineCard(d) {
+        const todayStr = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
+        const prepDesc = appState.concMcgMl === 50
+          ? '1 vial (12.5 mg / 5 mL) 加入 D5W 稀釋至 250 mL（先抽出 5 mL D5W，再加入 Levosimendan）➔ 濃度 0.05 mg/mL，室溫保存 24 小時（避光）。'
+          : '1 vial (12.5 mg / 5 mL) 加入 500 mL D5W 混合均勻 ➔ 濃度 0.025 mg/mL，室溫保存 24 小時（避光）。';
+
+        const cardHtml = `
+          <div class="space-y-4 text-[#232524]">
+            <div class="flex flex-wrap items-end justify-between gap-2 pb-3 border-b-2 border-[#2C4A42]">
+              <div>
+                <div class="font-mono-num text-[10px] font-bold tracking-widest uppercase text-[#2C4A42]">CLINICAL PHARMACY MEDICATION BRIEF</div>
+                <h4 class="text-base sm:text-lg font-bold tracking-tight text-[#232524]">Levosimendan (Simdax) 跨團隊給藥與監測建議單</h4>
+              </div>
+              <div class="text-right font-mono-num text-[11px] text-[#5C605E]">
+                <div>品項：12.5 mg / 5 mL / vial (LEVOS / SIMD)</div>
+                <div>製表日期：${todayStr}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-[#F6F6F4] border border-[#E4E4DF]">
+              <div>
+                <div class="text-[10px] text-[#5C605E]">性別 / 年齡 / 體位</div>
+                <div class="font-mono-num font-bold mt-0.5">${d.sexOut} · ${d.ageOut}y · ${d.wtOut}kg/${d.htOut}cm</div>
+                <div class="font-mono-num text-[10px] text-[#5C605E]">IBW:${d.ibwOut} / ABW:${d.abwOut}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-[#5C605E]">腎功能 CrCl / SCr</div>
+                <div class="font-mono-num font-bold mt-0.5">${d.crclOut} ml/min</div>
+                <div class="font-mono-num text-[10px] text-[#5C605E]">SCr: ${d.scrOut} mg/dL</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-[#5C605E]">血壓 BP / TPR</div>
+                <div class="font-mono-num font-bold mt-0.5">${d.bpOut} mmHg</div>
+                <div class="font-mono-num text-[10px] text-[#5C605E]">TPR: ${d.tprOut}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-[#5C605E]">血清鉀 K+ / LVEF</div>
+                <div class="font-mono-num font-bold mt-0.5">${d.kOut} mmol/L</div>
+                <div class="font-mono-num text-[10px] text-[#5C605E]">LVEF: ${d.lvefOut}%</div>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[#FDF5F4] border border-[#E5C2C0] text-[#8E2424] space-y-1">
+              <div class="font-bold">【重要臨床警語】</div>
+              <div class="leading-relaxed">
+                • <strong>SBP &lt; 85 mmHg 不建議單獨使用</strong>，若臨床必要請併用 Norepinephrine（避免低血壓抵銷療效）。<br>
+                • <strong>預設不給予 Loading dose</strong>（尤其 SBP &lt; 90–100 mmHg）；給藥前矯正低血容積並維持 <strong>K+ ≥ 4.0 mmol/L</strong>。
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="sm:col-span-5 p-3.5 rounded-xl border border-[#E4E4DF] space-y-1.5">
+                <div class="font-bold text-[#2C4A42]">一、泡製與管路相容性</div>
+                <p class="leading-relaxed text-[#232524]">${prepDesc}</p>
+                <p class="text-[11px] text-[#5C605E] pt-1 border-t border-[#E4E4DF]">
+                  可同管線給藥：Furosemide (10mg/mL)、Digoxin (0.25mg/mL)、NTG (0.1mg/mL)。
+                </p>
+              </div>
+
+              <div class="sm:col-span-7 p-3.5 rounded-xl border-2 border-[#2C4A42] bg-[#F2F7F5] space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-[#2C4A42]">二、每小時逐步滴定流速（${d.usedWeight ? `${d.basisLabel} ${d.usedWeight.toFixed(1)}kg` : '待輸入體重'}${d.esrdHalf ? '·ESRD減半' : ''}）</span>
+                  <span class="font-mono-num text-[11px] font-semibold text-[#2C4A42] shrink-0">${d.concLabel}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="bg-white rounded-lg p-2 border border-[#C4D4CF]">
+                    <div class="text-[10px] text-[#5C605E]">1st hr 初始</div>
+                    <div class="font-mono-num text-xl font-bold text-[#232524]">${d.r0 !== null ? d.r0 : '--'} <span class="text-[10px]">mL/hr</span></div>
+                    <div class="font-mono-num text-[9px] text-[#5C605E]">0.05 mcg/kg/min</div>
+                  </div>
+                  <div class="bg-white rounded-lg p-2 border border-[#2C4A42]">
+                    <div class="text-[10px] text-[#2C4A42] font-bold">接續維持</div>
+                    <div class="font-mono-num text-xl font-bold text-[#2C4A42]">${d.r1 !== null ? d.r1 : '--'} <span class="text-[10px]">mL/hr</span></div>
+                    <div class="font-mono-num text-[9px] text-[#5C605E]">0.10 mcg/kg/min</div>
+                  </div>
+                  <div class="bg-white rounded-lg p-2 border border-[#C4D4CF]">
+                    <div class="text-[10px] text-[#5C605E]">最大上限</div>
+                    <div class="font-mono-num text-xl font-bold text-[#232524]">${d.r2 !== null ? d.r2 : '--'} <span class="text-[10px]">mL/hr</span></div>
+                    <div class="font-mono-num text-[9px] text-[#5C605E]">0.20 mcg/kg/min</div>
+                  </div>
+                </div>
+                <div class="text-[11px] text-[#232524] leading-relaxed">
+                  第 1 小時以 <strong>${d.r0 !== null ? d.r0 : '_'} mL/hr</strong> 起始，若無低血壓、AF 或頭痛，每小時逐步調升至 <strong>${d.rUpStr} mL/hr</strong>。
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-[#E4E4DF] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] text-[#5C605E]">
+              <div>
+                • 監測 BP、ECG 與 K+；低血壓時可暫停降壓藥或調降/暫停本品，並衛教防跌。<br>
+                • 活性代謝物 OR-1896 作用延續 7–9 天，停藥後持續監測 3–5 天（肝腎不全 ≥ 5 天）。
+              </div>
+              <div class="font-mono-num font-bold text-[#232524] shrink-0 text-right">
+                藥學部聯絡分機：1596 / 1115 / 2182
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('magazineCardPreview').innerHTML = cardHtml;
+        document.getElementById('printMagazineSheet').innerHTML = `<div class="p-6 border-2 border-[#2C4A42] rounded-2xl">${cardHtml}<div class="mt-4 text-center text-[10px] text-[#5C605E]">僅供醫療專業人員決策輔助，不取代臨床專業判斷。</div></div>`;
+      }
+
+      // 方案一：開啟大面積彈跳視窗進行階梯評估
+      function openStageModal(stageIdx) {
+        appState.modalStage = stageIdx;
+        const meta = stageMeta[stageIdx];
+        const effDose = meta.baseDose * (dom.esrdHalf.checked ? 0.5 : 1);
+        const concLabel = appState.concMcgMl === 50 ? '0.05 mg/mL' : '0.025 mg/mL';
+        const rateStr = appState.roundedRates[stageIdx] !== null ? appState.roundedRates[stageIdx] : '--';
+
+        document.getElementById('modalTitleText').textContent = `${meta.title} — 耐受度與滴定評估`;
+        document.getElementById('modalMetaSub').textContent = `${effDose} mcg/kg/min ｜ 配製濃度 ${concLabel}`;
+        document.getElementById('modalRateBig').textContent = rateStr;
+
+        document.getElementById('mChkBp').checked = true;
+        document.getElementById('mChkAf').checked = true;
+        document.getElementById('mChkHeadache').checked = true;
+
+        const grid = document.getElementById('modalActionBtnGrid');
+        if (stageIdx === 0) {
+          grid.innerHTML = `
+            <button type="button" data-act="tolerate" class="py-3 px-3 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white font-bold text-xs transition">
+              耐受 ➔ 推進至接續流速
+            </button>
+            <button type="button" data-act="maintain" class="py-3 px-3 rounded-xl border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] text-[#232524] font-bold text-xs transition">
+              維持目前流速
+            </button>
+            <button type="button" data-act="pause" class="py-3 px-3 rounded-xl border border-[#E5C2C0] bg-[#FDF5F4] hover:bg-[#FBE8E6] text-[#B91C1C] font-bold text-xs transition">
+              暫停輸注
+            </button>
+          `;
+        } else if (stageIdx === 1) {
+          grid.innerHTML = `
+            <button type="button" data-act="tolerate" class="py-3 px-3 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white font-bold text-xs transition">
+              耐受 ➔ 推進至最大流速
+            </button>
+            <button type="button" data-act="maintain" class="py-3 px-3 rounded-xl border border-[#D6D6CF] bg-white hover:bg-[#EFEEEB] text-[#232524] font-bold text-xs transition">
+              維持目前流速
+            </button>
+            <button type="button" data-act="downgrade" class="py-3 px-3 rounded-xl border border-[#E5C2C0] bg-[#FDF5F4] hover:bg-[#FBE8E6] text-[#B91C1C] font-bold text-xs transition">
+              降階 ➔ 回退至初始流速
+            </button>
+          `;
+        } else {
+          grid.innerHTML = `
+            <button type="button" data-act="maintain" class="sm:col-span-2 py-3 px-3 rounded-xl bg-[#2C4A42] hover:bg-[#203731] text-white font-bold text-xs transition">
+              維持最大流速（已達建議上限）
+            </button>
+            <button type="button" data-act="downgrade" class="py-3 px-3 rounded-xl border border-[#E5C2C0] bg-[#FDF5F4] hover:bg-[#FBE8E6] text-[#B91C1C] font-bold text-xs transition">
+              降階 ➔ 回退至接續流速
+            </button>
+          `;
+        }
+
+        grid.querySelectorAll('button').forEach(b => {
+          b.addEventListener('click', () => {
+            const act = b.dataset.act;
+            document.getElementById('titrationModalBackdrop').classList.add('hidden');
+            applyStageDecision(appState.modalStage, act);
+          });
+        });
+
+        document.getElementById('titrationModalBackdrop').classList.remove('hidden');
+      }
+
+      function applyStageDecision(stageIdx, act) {
+        const fb = document.getElementById('titrationFeedbackBox');
+        const currR = appState.roundedRates[stageIdx] !== null ? `${appState.roundedRates[stageIdx]} mL/hr` : '目前流速';
+
+        if (act === 'tolerate') {
+          appState.paused = false;
+          const nextIdx = Math.min(2, stageIdx + 1);
+          appState.activeStage = nextIdx;
+          const nextR = appState.roundedRates[nextIdx] !== null ? `${appState.roundedRates[nextIdx]} mL/hr` : '下一階流速';
+          document.getElementById(`note-stage-${stageIdx}`).textContent = `已確認耐受 ➔ 調升至 ${nextR}`;
+          document.getElementById(`note-stage-${nextIdx}`).textContent = '目前執行階段，點擊「評估」檢核每小時耐受度';
+          fb.innerHTML = `<strong>評估結果（耐受推進）：</strong>無低血壓、AF 或頭痛，已由 ${stageMeta[stageIdx].title}（${currR}）調升至 <strong>${stageMeta[nextIdx].title}（${nextR}）</strong>。`;
+        } else if (act === 'maintain') {
+          appState.paused = false;
+          appState.activeStage = stageIdx;
+          document.getElementById(`note-stage-${stageIdx}`).textContent = `評估結果：維持 ${currR} 持續觀察`;
+          fb.innerHTML = `<strong>評估結果（維持現狀）：</strong>維持目前 <strong>${stageMeta[stageIdx].title}（${currR}）</strong>，每小時持續監測 BP、ECG 與血清鉀。`;
+        } else if (act === 'pause') {
+          appState.paused = true;
+          appState.activeStage = stageIdx;
+          document.getElementById(`note-stage-${stageIdx}`).textContent = '已暫停輸注，請評估血壓與降壓藥調整';
+          fb.innerHTML = `<span class="text-red-800 font-bold">評估結果（暫停輸注）：已暫停 Levosimendan。若發生低血壓，建議先暫停降壓藥物（hold anti-hypertension agents）並密切追蹤血壓與防跌。</span>`;
+        } else if (act === 'downgrade') {
+          appState.paused = false;
+          const prevIdx = Math.max(0, stageIdx - 1);
+          appState.activeStage = prevIdx;
+          const prevR = appState.roundedRates[prevIdx] !== null ? `${appState.roundedRates[prevIdx]} mL/hr` : '上一階流速';
+          document.getElementById(`note-stage-${prevIdx}`).textContent = `已由上一階降速回 ${prevR} 觀察`;
+          fb.innerHTML = `<span class="text-red-800 font-bold">評估結果（降階回退）：由 ${stageMeta[stageIdx].title}（${currR}）調降回 ${stageMeta[prevIdx].title}（${prevR}），並評估是否暫停降壓藥物。</span>`;
+        }
+
+        recalculateSystem(true);
+      }
+
+      document.querySelectorAll('.open-modal-btn').forEach(btn => {
+        btn.addEventListener('click', () => openStageModal(parseInt(btn.dataset.evalStage, 10)));
+      });
+
+      document.getElementById('closeTitrationModalBtn').addEventListener('click', () => {
+        document.getElementById('titrationModalBackdrop').classList.add('hidden');
+      });
+
+      document.getElementById('titrationModalBackdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'titrationModalBackdrop') {
+          document.getElementById('titrationModalBackdrop').classList.add('hidden');
+        }
+      });
+
+      document.querySelectorAll('.conc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          appState.concMcgMl = parseFloat(btn.dataset.conc);
+          document.querySelectorAll('.conc-btn').forEach(b => {
+            const active = parseFloat(b.dataset.conc) === appState.concMcgMl;
+            b.className = active
+              ? 'conc-btn p-3 rounded-xl border-2 border-[#2C4A42] bg-[#EBF1EF]/60 text-left transition'
+              : 'conc-btn p-3 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] text-left transition';
+          });
+          recalculateSystem(false);
+        });
+      });
+
+      document.getElementById('resetStageBtn').addEventListener('click', () => {
+        appState.activeStage = 0;
+        appState.paused = false;
+        document.getElementById('note-stage-0').textContent = '點擊「評估」檢核第 1 小時耐受度';
+        document.getElementById('note-stage-1').textContent = '上一階段耐受後進入此階梯';
+        document.getElementById('note-stage-2').textContent = '達建議上限後僅維持或降階';
+        document.getElementById('titrationFeedbackBox').innerHTML = '<strong>滴定指引：</strong>已重設至第 1 小時初始流速；若無低血壓、心房顫動（AF）或頭痛，每小時可依耐受度逐步調升。';
+        recalculateSystem(true);
+      });
+
+      Object.values(dom).forEach(el => {
+        if (!el) return;
+        el.addEventListener('input', () => recalculateSystem(false));
+        el.addEventListener('change', () => recalculateSystem(false));
+      });
+
+      // 重設全部資料
+      document.getElementById('resetAllBtn').addEventListener('click', () => {
+        document.getElementById('hisRawTextarea').value = '';
+        document.getElementById('hisParsedTag').classList.add('hidden');
+        dom.sex.value = '';
+        dom.age.value = '';
+        dom.height.value = '';
+        dom.weight.value = '';
+        dom.weightBasis.value = 'actual';
+        dom.sbp.value = '';
+        dom.dbp.value = '';
+        dom.scr.value = '';
+        dom.crcl.value = '';
+        dom.potassium.value = '';
+        dom.hepatic.value = 'normal';
+        dom.echo.value = '';
+        dom.lvef.value = '';
+        dom.tpr.value = '';
+        dom.esrdHalf.checked = false;
+        appState.crclManual = false;
+        appState.spo2Text = '';
+        appState.naText = '';
+        appState.concMcgMl = 50;
+        appState.activeStage = 0;
+        appState.paused = false;
+        appState.flippedCards = [false, false, false, false, false];
+        document.querySelectorAll('.conc-btn').forEach(b => {
+          const active = parseFloat(b.dataset.conc) === 50;
+          b.className = active
+            ? 'conc-btn p-3 rounded-xl border-2 border-[#2C4A42] bg-[#EBF1EF]/60 text-left transition'
+            : 'conc-btn p-3 rounded-xl border border-[#E4E4DF] bg-white hover:border-[#B5B9B7] text-left transition';
+        });
+        renderEvidenceCards();
+        recalculateSystem(false);
+        showToast('已重設全部病人資料、翻轉卡片與滴定狀態');
+      });
+
+      // 一鍵複製病歷紀錄
+      document.getElementById('copyEmrRecordBtn').addEventListener('click', () => {
+        const text = document.getElementById('emrNoteOutput').textContent;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('已複製「藥學部 臨床藥師照護紀錄 - 給藥建議」至剪貼簿');
+      });
+
+      // 離線 HTML5 Canvas 高解析度 2x 雜誌印刷級 PNG 圖檔匯出
+      document.getElementById('exportPngBtn').addEventListener('click', () => {
+        const canvas = document.createElement('canvas');
+        const scale = 2;
+        const width = 960;
+        const height = 1140;
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = '#2C4A42';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(24, 24, width - 48, height - 48);
+
+        ctx.fillStyle = '#2C4A42';
+        ctx.font = 'bold 13px Inter, sans-serif';
+        ctx.fillText('CLINICAL PHARMACY MEDICATION BRIEF', 52, 66);
+
+        ctx.fillStyle = '#232524';
+        ctx.font = 'bold 26px "Noto Sans TC", sans-serif';
+        ctx.fillText('Levosimendan (Simdax) 跨團隊給藥與監測建議單', 52, 102);
+
+        const dateStr = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
+        ctx.fillStyle = '#5C605E';
+        ctx.font = '14px "Noto Sans TC", sans-serif';
+        ctx.fillText(`品項：12.5 mg / 5 mL / vial (LEVOS / SIMD)   ｜   製表日期：${dateStr}`, 52, 130);
+
+        ctx.strokeStyle = '#2C4A42';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(52, 148);
+        ctx.lineTo(width - 52, 148);
+        ctx.stroke();
+
+        ctx.fillStyle = '#F6F6F4';
+        ctx.fillRect(52, 168, width - 104, 126);
+        ctx.strokeStyle = '#E4E4DF';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(52, 168, width - 104, 126);
+
+        const sex = dom.sex.value || '_';
+        const age = dom.age.value || '_';
+        const wt = dom.weight.value || '_';
+        const ht = dom.height.value || '_';
+        const ibw = document.getElementById('valIbw').textContent;
+        const abw = document.getElementById('valAbw').textContent;
+        const crcl = dom.crcl.value || '_';
+        const scr = dom.scr.value || '_';
+        const kVal = dom.potassium.value ? `${dom.potassium.value} mmol/L` : '_';
+        const bpVal = (dom.sbp.value && dom.dbp.value) ? `${dom.sbp.value}/${dom.dbp.value} mmHg` : '_';
+        const tprVal = dom.tpr.value || '_';
+        const lvefVal = dom.lvef.value || '_';
+
+        ctx.fillStyle = '#232524';
+        ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
+        ctx.fillText(`基本資料：性別 ${sex} / 年齡 ${age} / 體重 ${wt} kg / 身高 ${ht} cm (IBW: ${ibw} kg, ABW: ${abw} kg)`, 72, 204);
+        ctx.fillText(`檢驗數值：CrCl ${crcl} ml/min / Creatinine ${scr} / K ${kVal} / LVEF ${lvefVal}`, 72, 238);
+        ctx.fillText(`生命徵象：TPR ${tprVal} / BP ${bpVal}`, 72, 272);
+
+        ctx.fillStyle = '#FDF5F4';
+        ctx.fillRect(52, 314, width - 104, 108);
+        ctx.strokeStyle = '#E5C2C0';
+        ctx.strokeRect(52, 314, width - 104, 108);
+
+        ctx.fillStyle = '#8E2424';
+        ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
+        ctx.fillText('【重要臨床警語】', 72, 346);
+        ctx.font = '14px "Noto Sans TC", sans-serif';
+        ctx.fillText('• SBP < 85 mmHg 不建議單獨使用，若臨床必要請併用 Norepinephrine（避免低血壓抵銷療效）。', 72, 376);
+        ctx.fillText('• 預設不給予 Loading dose（尤其 SBP < 90–100 mmHg）；給藥前矯正低血容積並維持 K+ ≥ 4.0 mmol/L。', 72, 404);
+
+        ctx.fillStyle = '#2C4A42';
+        ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+        ctx.fillText('一、稀釋泡製與管路相容性', 52, 466);
+
+        ctx.fillStyle = '#232524';
+        ctx.font = '15px "Noto Sans TC", sans-serif';
+        const prepStr = appState.concMcgMl === 50
+          ? '• 泡製方式：Levosimendan 12.5mg/5ml + D5W to 250ml (0.05mg/ml)（先抽出 5ml D5W 再加入）。'
+          : '• 泡製方式：Levosimendan 12.5mg/5ml + D5W 500ml (0.025mg/ml) 混合均勻。';
+        ctx.fillText(prepStr, 52, 496);
+        ctx.fillText('• 保存與相容：僅限 D5W 稀釋，室溫保存 24 小時（避光）；可同管線給藥：Furosemide、Digoxin、NTG。', 52, 524);
+
+        ctx.fillStyle = '#F2F7F5';
+        ctx.fillRect(52, 554, width - 104, 240);
+        ctx.strokeStyle = '#2C4A42';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(52, 554, width - 104, 240);
+
+        ctx.fillStyle = '#2C4A42';
+        ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+        const wtTag = appState.usedWeight ? `計算基準體重 ${appState.usedWeight.toFixed(1)} kg${dom.esrdHalf.checked ? '（ESRD 減半）' : ''}` : '待輸入體重';
+        ctx.fillText(`二、每小時逐步滴定流速階梯（${wtTag}）`, 72, 592);
+
+        const r0 = appState.roundedRates[0] !== null ? appState.roundedRates[0] : '--';
+        const r1 = appState.roundedRates[1] !== null ? appState.roundedRates[1] : '--';
+        const r2 = appState.roundedRates[2] !== null ? appState.roundedRates[2] : '--';
+
+        const boxes = [
+          { label: '第 1 小時初始流速', val: `${r0} mL/hr`, sub: '0.05 mcg/kg/min (3 mcg/kg/hr)', border: '#C4D4CF' },
+          { label: '接續標準維持流速', val: `${r1} mL/hr`, sub: '0.10 mcg/kg/min (6 mcg/kg/hr)', border: '#2C4A42' },
+          { label: '最大上限流速', val: `${r2} mL/hr`, sub: '0.20 mcg/kg/min (12 mcg/kg/hr)', border: '#C4D4CF' }
+        ];
+
+        boxes.forEach((b, i) => {
+          const bx = 72 + i * 280;
+          const by = 614;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(bx, by, 256, 114);
+          ctx.strokeStyle = b.border;
+          ctx.lineWidth = i === 1 ? 2.5 : 1.5;
+          ctx.strokeRect(bx, by, 256, 114);
+
+          ctx.fillStyle = '#5C605E';
+          ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
+          ctx.fillText(b.label, bx + 16, by + 28);
+
+          ctx.fillStyle = '#232524';
+          ctx.font = 'bold 30px "JetBrains Mono", monospace';
+          ctx.fillText(b.val, bx + 16, by + 68);
+
+          ctx.fillStyle = '#5C605E';
+          ctx.font = '12px "JetBrains Mono", monospace';
+          ctx.fillText(b.sub, bx + 16, by + 96);
+        });
+
+        ctx.fillStyle = '#232524';
+        ctx.font = '14px "Noto Sans TC", sans-serif';
+        const rUp = appState.activeStage === 2 ? r2 : r1;
+        ctx.fillText(`操作建議：第 1 小時以 ${r0} mL/hr 起始，若無低血壓、心房顫動 (AF) 或頭痛，每小時逐步調升至 ${rUp} mL/hr。`, 72, 766);
+
+        ctx.fillStyle = '#2C4A42';
+        ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+        ctx.fillText('三、監測重點與病人安全衛教', 52, 840);
+
+        ctx.fillStyle = '#232524';
+        ctx.font = '14px "Noto Sans TC", sans-serif';
+        ctx.fillText('1. 連續監測 BP、ECG 與血清鉀 (K+)；若發生低血壓，可暫停降壓藥物或調降／暫停 Levosimendan 劑量。', 52, 872);
+        ctx.fillText('2. 衛教病人留意與低血壓相關之頭痛及頭暈，預防跌倒。', 52, 900);
+        ctx.fillText('3. 活性代謝物 OR-1896 半衰期 75–80 小時、作用延續 7–9 天，停藥後持續監測至少 3–5 天（肝腎不全 ≥ 5 天）。', 52, 928);
+
+        ctx.strokeStyle = '#E4E4DF';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(52, 976);
+        ctx.lineTo(width - 52, 976);
+        ctx.stroke();
+
+        ctx.fillStyle = '#232524';
+        ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
+        ctx.fillText('藥學部 臨床藥師聯絡分機：1596 / 1115 / 2182', 52, 1016);
+
+        ctx.fillStyle = '#5C605E';
+        ctx.font = '13px "Noto Sans TC", sans-serif';
+        ctx.fillText('僅供醫療專業人員決策輔助，不取代臨床專業判斷。', 52, 1054);
+
+        const link = document.createElement('a');
+        link.download = `Levosimendan_給藥建議單_${dateStr.replace(/\//g, '')}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        showToast('已匯出高解析度雜誌印刷級 PNG 圖檔');
+      });
+
+      document.getElementById('exportPdfBtn').addEventListener('click', () => {
+        window.print();
+      });
+
+      // 初始化
+      renderScenario();
+      renderEvidenceCards();
+      recalculateSystem(false);
+    })();
+  </script>
+</body>
+</html>
